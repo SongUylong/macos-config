@@ -9,6 +9,20 @@ used=$(j '.context_window.used_percentage')
 five=$(j '.rate_limits.five_hour.used_percentage'); five_reset=$(j '.rate_limits.five_hour.resets_at')
 week=$(j '.rate_limits.seven_day.used_percentage'); week_reset=$(j '.rate_limits.seven_day.resets_at')
 
+# Live feed for NotchDock's AI usage card: Claude Code hands us the exact rate-limit numbers on
+# every render, so save them (no API call, never rate-limited). One file per account.
+if [ -n "$five" ] || [ -n "$week" ]; then
+  acct=personal; case "${CLAUDE_CONFIG_DIR:-}" in *claude-company*) acct=company ;; esac
+  live="$HOME/.cache/sketchybar/claude_live_$acct.json"
+  new=$(jq -c '{five_hour: {utilization: .rate_limits.five_hour.used_percentage, resets_at: .rate_limits.five_hour.resets_at},
+                seven_day: {utilization: .rate_limits.seven_day.used_percentage, resets_at: .rate_limits.seven_day.resets_at}}' <<< "$input" 2>/dev/null)
+  if [ -n "$new" ] && [ "$new" != "$(cat "$live" 2>/dev/null)" ]; then
+    mkdir -p "${live%/*}" && printf '%s' "$new" > "$live.$$" && mv "$live.$$" "$live"
+  elif [ -n "$new" ] && [ -n "$(find "$live" -mmin +2 2>/dev/null)" ]; then
+    touch "$live"   # unchanged numbers are still a fresh reading
+  fi
+fi
+
 c() { printf '\033[38;2;%sm' "$1"; }          # 24-bit foreground
 GOLD=$(c "255;200;87"); LAV=$(c "185;166;255"); TXT=$(c "244;239;255"); DIM=$(c "107;90;168")
 GREEN=$(c "124;242;154"); PINK=$(c "255;122;198"); RED=$(c "255;93;115"); CYAN=$(c "94;230;255")

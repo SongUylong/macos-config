@@ -79,6 +79,8 @@ struct AIAccount: Identifiable, Equatable {
     var fiveHour = UsageMeter()
     var weekly = UsageMeter()
     var extra: [String] = []
+    var updated: Date? = nil   // when these numbers were read
+    var live = false           // read from a running Claude Code (exact), not the polled API
 }
 
 struct MediaInfo: Equatable { var title: String; var artist: String; var bundle: String; var playing: Bool }
@@ -229,7 +231,13 @@ final class BarData: ObservableObject {
         refreshStats()
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.refreshStats() }
         liveTimers.append(Self.timer(3, tolerance: 0.5) { [weak self] in self?.refreshStats() })
-        liveTimers.append(Self.timer(15, tolerance: 2) { [weak self] in self?.refreshSlowStats() })
+        liveTimers.append(Self.timer(15, tolerance: 2) { [weak self] in
+            self?.refreshSlowStats()
+            self?.refreshAI(fetch: false)   // re-read the saved numbers (the status line updates them live)
+        })
+        // While the panel is open, ask the providers again every minute; the script itself still
+        // spaces Claude API calls 5 min apart, Codex 25 s.
+        liveTimers.append(Self.timer(60, tolerance: 5) { [weak self] in self?.refreshAI(fetch: true) })
     }
 
     // MARK: event sources
@@ -591,9 +599,15 @@ final class BarData: ObservableObject {
             }
             var accounts: [AIAccount] = []
             for (id, title) in [("personal", "Claude Personal"), ("company", "Claude Company")] {
-                guard let o = self.json("claude_\(id).json") as? [String: Any] else { continue }
+                // Two sources per account: the usage API (polled slowly, it rate-limits hard) and the
+                // live numbers Claude Code's status line saves on every render. Use the newer one.
+                let api = "claude_\(id).json", live = "claude_live_\(id).json"
+                let useLive = (self.modified(live) ?? .distantPast) > (self.modified(api) ?? .distantPast)
+                let file = useLive ? live : api
+                guard let o = self.json(file) as? [String: Any] else { continue }
                 var a = AIAccount(id: id, title: title)
                 a.fiveHour = Self.claudeMeter(o["five_hour"]); a.weekly = Self.claudeMeter(o["seven_day"])
+                a.updated = self.modified(file); a.live = useLive
                 accounts.append(a)
             }
             if let o = self.json("codex_usage.json") as? [String: Any], let rl = o["rate_limit"] as? [String: Any] {
@@ -604,6 +618,7 @@ final class BarData: ObservableObject {
                                       reset: (w?["reset_at"] as? NSNumber).map { Date(timeIntervalSince1970: $0.doubleValue) })
                 }
                 a.fiveHour = m("primary_window"); a.weekly = m("secondary_window")
+                a.updated = self.modified("codex_usage.json")
                 if let r = self.json("codex_resets.json") as? [String: Any], let credits = r["credits"] as? [[String: Any]] {
                     let iso = ISO8601DateFormatter(); iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
                     a.extra = credits.filter { ($0["status"] as? String) == "available" }.map { c in
@@ -613,13 +628,22 @@ final class BarData: ObservableObject {
                 }
                 accounts.append(a)
             }
-            let updated = (try? self.cache.appendingPathComponent("claude_personal.json")
-                .resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+            // A window that has reset since the reading starts again from zero.
+            for i in accounts.indices {
+                for kp in [\AIAccount.fiveHour, \AIAccount.weekly] {
+                    if let r = accounts[i][keyPath: kp].reset, r <= Date() { accounts[i][keyPath: kp] = UsageMeter(pct: 0, reset: nil) }
+                }
+            }
+            let updated = accounts.compactMap(\.updated).max()
             main {
                 if accounts != self.ai { self.ai = accounts }
                 if updated != self.aiUpdated { self.aiUpdated = updated }
             }
         }
+    }
+
+    private func modified(_ name: String) -> Date? {
+        (try? cache.appendingPathComponent(name).resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
     }
 
     private func json(_ name: String) -> Any? {
@@ -630,8 +654,10 @@ final class BarData: ObservableObject {
     private static func claudeMeter(_ v: Any?) -> UsageMeter {
         guard let o = v as? [String: Any] else { return UsageMeter() }
         let iso = ISO8601DateFormatter(); iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return UsageMeter(pct: (o["utilization"] as? NSNumber)?.doubleValue,
-                          reset: (o["resets_at"] as? String).flatMap { iso.date(from: $0) })
+        // resets_at: ISO text from the usage API, epoch seconds from Claude Code's status line.
+        let reset = (o["resets_at"] as? String).flatMap { iso.date(from: $0) }
+            ?? (o["resets_at"] as? NSNumber).map { Date(timeIntervalSince1970: $0.doubleValue) }
+        return UsageMeter(pct: (o["utilization"] as? NSNumber)?.doubleValue, reset: reset)
     }
 
     static func left(_ d: Date) -> String {

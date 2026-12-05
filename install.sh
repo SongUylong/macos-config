@@ -46,7 +46,7 @@ for dir in \
 done
 
 # ── kitty / ghostty (per-file links; Lumen theme) ────────────────────────────
-for f in kitty.conf lumen.conf theme.conf tab_bar.py; do
+for f in kitty.conf lumen.conf theme.conf tab_bar.py smart_paste.py; do
   link "$DOTFILES/config/kitty/$f" "$CONFIG/kitty/$f"
 done
 link "$DOTFILES/config/ghostty/config" "$CONFIG/ghostty/config"

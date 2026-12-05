@@ -59,26 +59,58 @@ final class LauncherModel: ObservableObject {
 
     init() { reloadApps() }
 
+    /// Finds the installed apps off the main thread (the Spotlight query alone takes a few hundred
+    /// ms), then warms the icon cache a few icons per run-loop turn, so opening the launcher never
+    /// waits for either.
     func reloadApps() {
-        let fm = FileManager.default
-        var found: [(String, URL)] = []
-        let roots = ["/Applications", "/System/Applications", "/System/Applications/Utilities",
-                     "/Applications/Utilities", NSHomeDirectory() + "/Applications"]
-        for root in roots {
-            for name in (try? fm.contentsOfDirectory(atPath: root)) ?? [] where name.hasSuffix(".app") {
-                found.append((String(name.dropLast(4)), URL(fileURLWithPath: root).appendingPathComponent(name)))
+        guard !reloading else { return }
+        reloading = true
+        bg {
+            let fm = FileManager.default
+            var found: [(String, URL)] = []
+            let roots = ["/Applications", "/System/Applications", "/System/Applications/Utilities",
+                         "/Applications/Utilities", NSHomeDirectory() + "/Applications"]
+            for root in roots {
+                for name in (try? fm.contentsOfDirectory(atPath: root)) ?? [] where name.hasSuffix(".app") {
+                    found.append((String(name.dropLast(4)), URL(fileURLWithPath: root).appendingPathComponent(name)))
+                }
+            }
+            // Apps elsewhere (Homebrew casks in subfolders, Setapp, ~/Applications/Chrome Apps…) via Spotlight.
+            let extra = sh("mdfind 'kMDItemContentType == com.apple.application-bundle' 2>/dev/null")
+            for line in extra.split(separator: "\n") {
+                let u = URL(fileURLWithPath: String(line))
+                let p = u.path
+                if p.contains("/Library/") || p.contains(".app/") || p.hasPrefix("/System/Library") { continue }
+                found.append((u.deletingPathExtension().lastPathComponent, u))
+            }
+            var seen = Set<String>()
+            let list = found.filter { seen.insert($0.0.lowercased()).inserted }.map { (name: $0.0, url: $0.1) }
+            main {
+                self.reloading = false
+                let changed = list.map(\.url) != self.apps.map(\.url)
+                self.apps = list
+                if changed || self.grid.isEmpty { self.warmIcons(Array(list.map(\.url.path))) }
             }
         }
-        // Apps elsewhere (Homebrew casks in subfolders, Setapp, ~/Applications/Chrome Apps…) via Spotlight.
-        let extra = sh("mdfind 'kMDItemContentType == com.apple.application-bundle' 2>/dev/null")
-        for line in extra.split(separator: "\n") {
-            let u = URL(fileURLWithPath: String(line))
-            let p = u.path
-            if p.contains("/Library/") || p.contains(".app/") || p.hasPrefix("/System/Library") { continue }
-            found.append((u.deletingPathExtension().lastPathComponent, u))
+    }
+    private var reloading = false
+
+    /// The launcher's opening grid, built once and reused: every app, most launched first.
+    private var grid: [LaunchItem] = []
+    private func rebuildGrid() {
+        let all = apps.sorted {
+            let a = launchCounts[$0.name] ?? 0, b = launchCounts[$1.name] ?? 0
+            return a != b ? a > b : $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
         }
-        var seen = Set<String>()
-        apps = found.filter { seen.insert($0.0.lowercased()).inserted }
+        grid = all.map(appItem)
+        if query.isEmpty { results = grid }
+    }
+
+    private func warmIcons(_ paths: [String]) {
+        guard !paths.isEmpty else { rebuildGrid(); return }
+        for p in paths.prefix(8) { let i = Icons.get(p); _ = PixelIcons.chunky(i, key: "app|" + p, px: 28) }
+        let rest = Array(paths.dropFirst(8))
+        DispatchQueue.main.async { [weak self] in self?.warmIcons(rest) }
     }
 
     // MARK: search
@@ -122,12 +154,9 @@ final class LauncherModel: ObservableObject {
         }
 
         if q.isEmpty {
-            // Lumen's launcher opens on the full app grid: most launched first, the rest by name.
-            let all = apps.sorted {
-                let a = launchCounts[$0.name] ?? 0, b = launchCounts[$1.name] ?? 0
-                return a != b ? a > b : $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
-            }
-            results = all.map(appItem); return
+            // Lumen's launcher opens on the full app grid (cached: see rebuildGrid).
+            if grid.isEmpty { rebuildGrid() }
+            results = grid; return
         }
 
         if let v = Calc.evaluate(q) {
@@ -191,6 +220,7 @@ final class LauncherModel: ObservableObject {
                    icon: Icons.get(a.url.path), url: a.url) { [weak self] in
             self?.launchCounts[a.name, default: 0] += 1
             UserDefaults.standard.set(self?.launchCounts, forKey: "launchCounts")
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self?.rebuildGrid() }   // new order for next time
             NSWorkspace.shared.openApplication(at: a.url, configuration: NSWorkspace.OpenConfiguration())
         }
     }
@@ -493,7 +523,7 @@ struct LauncherView: View {
 
     @ViewBuilder private func glyph(_ item: LaunchItem, size: CGFloat, chunky: Bool) -> some View {
         if let icon = item.icon {
-            if chunky { ChunkyIcon(image: icon, key: item.id, size: size, px: 28) }
+            if chunky { ChunkyIcon(image: icon, key: item.url.map { "app|" + $0.path } ?? item.id, size: size, px: 28) }
             else { Image(nsImage: icon).resizable().frame(width: size, height: size) }
         } else {
             Image(systemName: item.symbol).font(.system(size: size * 0.46, weight: .bold)).foregroundStyle(item.color)
@@ -572,9 +602,9 @@ final class LauncherController {
 
     private var lastReload = Date()
     func show() {
+        // Refresh the app list in the background; the cached grid shows at once.
         if Date().timeIntervalSince(lastReload) > 300 { model.reloadApps(); lastReload = Date() }
-        model.query = ""
-        model.search()
+        if !model.query.isEmpty { model.query = "" } else { model.search() }
         let screen = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main!
         let f = screen.frame
         panel.setFrameOrigin(NSPoint(x: f.midX - 400, y: max(f.minY, f.maxY - (f.height * 0.16).rounded() - 560)))   // 16% from the top, as in Lumen
@@ -583,17 +613,17 @@ final class LauncherController {
         NSApp.activate(ignoringOtherApps: true)
         panel.makeKeyAndOrderFront(nil)
         DispatchQueue.main.async {
-            withAnimation(.spring(duration: 0.34, bounce: 0.16)) { self.model.shown = true }
+            withAnimation(.easeOut(duration: 0.12)) { self.model.shown = true }
         }
     }
 
     private var hideWork: DispatchWorkItem?
     func hide() {
         guard panel.isVisible, model.shown else { return }
-        withAnimation(.smooth(duration: 0.18)) { model.shown = false }
+        withAnimation(.easeOut(duration: 0.1)) { model.shown = false }
         let w = DispatchWorkItem { [weak self] in self?.panel.orderOut(nil) }
         hideWork = w
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2, execute: w)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.11, execute: w)
     }
 
     /// ⌘Space if Spotlight has released it, and ⌥Space always as a fallback.

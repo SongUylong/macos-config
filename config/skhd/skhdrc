@@ -62,7 +62,10 @@ alt - 0x30 : yabai -m space --focus recent
 alt + shift - 0x30 : yabai -m space --display next; yabai -m display --focus next
 
 # Utilities
-alt + shift - s : screencapture -c -i
+# Lumen Shot (lumen-shot.swift): the screen freezes and dims, drag an area and it is copied
+# to the clipboard; click = whole monitor, Esc = cancel. The plain macOS picker was:
+# alt + shift - s : screencapture -c -i
+alt + shift - s : ~/.config/skhd/lumen-shot.sh
 alt + shift - o : /Users/eric/dotfiles/scripts/ocr-snap
 alt + shift - 0x21 : /Users/eric/dotfiles/scripts/color-picker
 alt + shift - i : /Users/eric/dotfiles/scripts/ocr-snap chi_sim

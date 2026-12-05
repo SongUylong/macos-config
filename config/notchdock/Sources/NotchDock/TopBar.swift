@@ -738,6 +738,9 @@ struct TopBarView: View {
                         Image(nsImage: i).resizable().frame(width: 16, height: 16)
                     }
                     Text(a.title).font(Lumen.font(15, bold: true)).foregroundStyle(Lumen.text)
+                    Spacer(minLength: 4)
+                    Text(Self.freshness(a)).font(Lumen.barLabel(11))
+                        .foregroundStyle(Self.isStale(a) ? Lumen.red : a.live ? Lumen.green : Lumen.textDim)
                     Spacer()
                 }
                 LumenStatRow(name: "5H", pct: a.fiveHour.pct ?? 0, detail: usage(a.fiveHour))
@@ -749,9 +752,17 @@ struct TopBarView: View {
                     .font(Lumen.barLabel(12)).foregroundStyle(Lumen.textDim)
                 Spacer()
                 LumenChip(text: "REFRESH") { data.refreshAI(fetch: true, force: true) }
-                LumenChip(text: "DASHBOARD") { open("http://localhost:3100/") }
             }
         }
+    }
+
+    /// "live · 20s ago" / "4m ago" / "old · 1d ago" so stale numbers are never mistaken for current ones.
+    static func isStale(_ a: AIAccount) -> Bool { a.updated.map { Date().timeIntervalSince($0) > 1800 } ?? true }
+    static func freshness(_ a: AIAccount) -> String {
+        guard let u = a.updated else { return "no data" }
+        let s = Int(Date().timeIntervalSince(u))
+        let ago = s < 60 ? "just now" : s < 3600 ? "\(s / 60)m ago" : s < 86400 ? "\(s / 3600)h ago" : "\(s / 86400)d ago"
+        return isStale(a) ? "old · \(ago)" : a.live ? "live · \(ago)" : ago
     }
 
     private func usage(_ m: UsageMeter) -> String {
