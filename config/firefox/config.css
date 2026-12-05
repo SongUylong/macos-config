@@ -71,7 +71,9 @@
   --tabpanel-background-color: #140d2b !important;
   --chrome-content-separator-color: #6b4fd8 !important;
 }
-:root, body, #browser, #navigator-toolbox, #sidebar-main, #tabbrowser-tabbox {
+/* Browser window only. This file is also loaded for web pages (userContent.css), where a bare
+   `:root, body` rule painted every site's background dark under its own dark text. */
+#main-window, #main-window > body, #browser, #navigator-toolbox, #sidebar-main, #tabbrowser-tabbox {
   background-color: #21183f !important;
   background-image: none !important;
   color: #f4efff;
