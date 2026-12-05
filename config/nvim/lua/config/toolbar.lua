@@ -27,8 +27,8 @@ local buttons = {
       if #vim.diagnostic.get(0) == 0 then return vim.notify("No problems in this file") end
       if LumenAgent.ready("claude-agent-acp") then require("agentic").add_buffer_diagnostics() end
     end },
-  { "", "LumenBtnDim", gs("nav_hunk", "prev") },
-  { "", "LumenBtnDim", gs("nav_hunk", "next") },
+  { "↑", "LumenBtnDim", gs("nav_hunk", "prev") },
+  { "↓", "LumenBtnDim", gs("nav_hunk", "next") },
   { "󰈈 Preview", "LumenBtnDim", gs("preview_hunk_inline") },
   { "󰕌 Undo", "LumenBtnDim", gs("reset_hunk") },
   { "󰊢 Review", "LumenBtn", function()

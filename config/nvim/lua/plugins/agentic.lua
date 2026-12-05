@@ -7,7 +7,8 @@
 --   ,l       list chats   ,R  restore an old chat   ,S  stop the agent
 -- In the panel:  Enter sends (Ctrl+S while typing) · Shift+Tab changes mode (ask / auto / plan)
 --   \m model · \t effort · \s switch agent · 1-4 answer a permission question · q hides it
-local M = {}
+local M = _G.LumenAgent or {} -- one shared copy, even if this file is read twice
+_G.LumenAgent = M
 
 local function adapter(name)
   local found = vim.fn.exepath(name)
@@ -26,13 +27,20 @@ function M.chat(provider)
     vim.notify("The agent adapter for " .. provider .. " is not installed", vim.log.levels.WARN, { title = "Agent panel" })
     return false
   end
+  M.attached = {}
   require("agentic").new_session({ provider = provider, auto_add_to_context = false })
+  vim.defer_fn(function()
+    if vim.bo.filetype:match("^Agentic") then M.attach_current() end
+  end, 400)
   return true
 end
 
 function M.toggle()
   if not M.ready("claude-agent-acp") then return M.chat("claude-agent-acp") end
   require("agentic").toggle({ auto_add_to_context = false })
+  vim.defer_fn(function()
+    if vim.bo.filetype:match("^Agentic") then M.attach_current() end
+  end, 200)
 end
 
 -- Zed-style panel headers. The chips are clickable: each one presses the panel's own key
@@ -81,7 +89,7 @@ function _G.LumenAgentBar(kind)
     local who = short(st and st:get_provider_name()) or "Agent"
     local used = st and st:get_context_used()
     return spread("%#LumenAgentTitle#󰚩 " .. who .. "%#LumenAgentDim#" .. (used and ("  " .. used .. " used") or ""),
-      chip(7, "󰋚", "LumenChipDim") .. chip(8, "", "LumenChipDim") .. chip(4, "⋯", "LumenChipDim") .. chip(9, "✕", "LumenChipDim"))
+      chip(7, "󰋚", "LumenChipDim") .. chip(8, "+", "LumenChipDim") .. chip(4, "⋯", "LumenChipDim") .. chip(9, "✕", "LumenChipDim"))
   end
   local who = short(st and st:get_provider_name()) or "the agent"
   local mode, effort, model = st and st:get_mode_name(), st and st:get_thought_level_name(), st and st:get_model_name()
@@ -89,13 +97,75 @@ function _G.LumenAgentBar(kind)
   if mode then right = right .. chip(1, mode .. " ▾") end
   if effort then right = right .. chip(2, effort .. " ▾") end
   if model then right = right .. chip(3, model .. " ▾") end
-  return spread("%#LumenAgentDim#Message " .. who .. " · @ file · / command", right .. chip(6, "➤", "LumenChipGo"))
+  right = right .. chip(6, "➤", "LumenChipGo")
+  local win = vim.g.statusline_winid or vim.api.nvim_get_current_win()
+  local room = vim.api.nvim_win_get_width(win) - vim.api.nvim_eval_statusline(right, { winid = win, use_winbar = true }).width - 3
+  local hint = "Message " .. who .. " · @ file · / command"
+  if vim.fn.strdisplaywidth(hint) > room then hint = "Message " .. who end
+  if vim.fn.strdisplaywidth(hint) > room then hint = "" end
+  return spread("%#LumenAgentDim#" .. hint, right)
 end
 
 function M.chat_header(_, st) last.chat = st or last.chat return "%{%v:lua.LumenAgentBar('chat')%}" end
 function M.input_header(_, st) last.input = st or last.input return "%{%v:lua.LumenAgentBar('input')%}" end
 
 M.edited = {}
+
+-- The agent should know what you are looking at, as in Zed:
+--   * the file in the code window is attached to the message you are about to write
+--     (it shows in the small Files list above the message box; press d on it to remove it)
+--   * the first message of a chat also says which files are open and where the cursor is
+M.attached = M.attached or {}
+
+local function current_code()
+  if M.code_buf and vim.api.nvim_buf_is_valid(M.code_buf) then return M.code_buf end
+  local win = require("config.agent_live").editor_win()
+  return win and vim.api.nvim_win_get_buf(win) or nil
+end
+
+local function is_code(buf)
+  return vim.api.nvim_buf_is_valid(buf) and vim.bo[buf].buftype == "" and vim.api.nvim_buf_get_name(buf) ~= ""
+    and vim.fn.filereadable(vim.api.nvim_buf_get_name(buf)) == 1
+end
+
+function M.attach_current()
+  local code_buf = current_code()
+  if not code_buf or not is_code(code_buf) or M.attached[code_buf] then return end
+  M.attached[code_buf] = true
+  pcall(function() require("agentic").add_files_to_context({ files = { code_buf }, focus_prompt = false }) end)
+end
+
+function M.first_prompt_context()
+  local lines = {}
+  local code_buf = current_code()
+  if code_buf and is_code(code_buf) then
+    local win = vim.fn.bufwinid(code_buf)
+    local where = win ~= -1 and (", cursor on line " .. vim.api.nvim_win_get_cursor(win)[1]) or ""
+    lines[#lines + 1] = "The user's editor (Neovim) is showing: " .. vim.fn.fnamemodify(vim.api.nvim_buf_get_name(code_buf), ":.") .. where .. "."
+  end
+  local others = {}
+  for _, buf in ipairs(vim.api.nvim_list_bufs()) do
+    if buf ~= code_buf and vim.bo[buf].buflisted and is_code(buf) and #others < 15 then
+      others[#others + 1] = vim.fn.fnamemodify(vim.api.nvim_buf_get_name(buf), ":.")
+    end
+  end
+  if #others > 0 then lines[#lines + 1] = "Other files open in tabs: " .. table.concat(others, ", ") .. "." end
+  if #lines > 0 then lines[#lines + 1] = 'When the user says "this file" or "the current file", they mean the file attached to their message, or the one the editor is showing.' end
+  return #lines > 0 and table.concat(lines, "\n") or nil
+end
+
+function M.track()
+  local group = vim.api.nvim_create_augroup("lumen_agent_context", { clear = true })
+  vim.api.nvim_create_autocmd("BufEnter", { group = group, callback = function(ev)
+    if is_code(ev.buf) and vim.api.nvim_win_get_config(0).relative == "" then M.code_buf = ev.buf end
+  end })
+  vim.api.nvim_create_autocmd({ "WinEnter", "BufEnter", "InsertEnter" }, { group = group, callback = function()
+    if vim.bo.filetype == "AgenticInput" then vim.schedule(M.attach_current) end
+  end })
+  local cur = vim.api.nvim_get_current_buf()
+  if is_code(cur) then M.code_buf = cur end
+end
+
 _G.LumenAgent = M
 
 return {
@@ -121,7 +191,8 @@ return {
             M.edited[data.filepath] = true
             vim.schedule(function() pcall(require("config.agent_live").show, data.filepath) end)
           end,
-          on_prompt_submit = function() M.edited = {} end,
+          on_prompt_submit = function() M.edited = {} M.attached = {} end,
+          before_first_prompt = function() return M.first_prompt_context() end,
           on_response_complete = function()
             local files = vim.tbl_keys(M.edited)
             if #files < 2 then return end
@@ -138,7 +209,18 @@ return {
         diagnostic_icons = { error = "", warn = "", info = "", hint = "󰌵" },
       }
     end,
+    config = function(_, opts)
+      -- the Claude adapter sends a status message this plugin version does not know; it is harmless
+      local Logger = require("agentic.utils.logger")
+      local notify = Logger.notify
+      Logger.notify = function(msg, ...)
+        if type(msg) == "string" and msg:find("Unknown notification method", 1, true) then return end
+        return notify(msg, ...)
+      end
+      require("agentic").setup(opts)
+    end,
     init = function()
+      vim.api.nvim_create_autocmd("User", { pattern = "VeryLazy", once = true, callback = function() M.track() end })
       local function paint()
         local set = vim.api.nvim_set_hl
         set(0, "AgenticTitle", { bg = "NONE", fg = "#ffc857", bold = true })
