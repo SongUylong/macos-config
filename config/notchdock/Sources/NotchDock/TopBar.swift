@@ -751,6 +751,8 @@ struct TopBarView: View {
                 Text("updated " + (data.aiUpdated.map { $0.formatted(date: .omitted, time: .shortened) } ?? "--"))
                     .font(Lumen.barLabel(12)).foregroundStyle(Lumen.textDim)
                 Spacer()
+                // Claude Switch: one click flips the CLI and desktop app between the two accounts.
+                LumenChip(text: "CLAUDE: " + data.claudeAccount.uppercased(), selected: data.claudeAccount == "company") { data.switchClaudeAccount() }
                 LumenChip(text: "REFRESH") { data.refreshAI(fetch: true, force: true) }
             }
         }

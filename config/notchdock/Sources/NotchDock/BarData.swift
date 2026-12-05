@@ -591,6 +591,21 @@ final class BarData: ObservableObject {
 
     /// Fetching reuses the SketchyBar ai_usage.sh script (it owns the keychain/token logic and
     /// rate-limit backoff) and writes JSON caches; this app only reads them.
+    /// Claude Switch: which Claude account (personal / company) the CLI and desktop app use.
+    @Published var claudeAccount = BarData.readClaudeAccount()
+    static func readClaudeAccount() -> String {
+        let p = NSHomeDirectory() + "/.config/claude-switch/current"
+        return (try? String(contentsOfFile: p, encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines) == "company" ? "company" : "personal"
+    }
+    func switchClaudeAccount() {
+        claudeAccount = claudeAccount == "company" ? "personal" : "company"   // show it at once
+        let target = claudeAccount
+        bg {
+            _ = sh("\"$HOME/.local/bin/claude-switch\" \(target) >/dev/null 2>&1")
+            main { self.claudeAccount = BarData.readClaudeAccount() }
+        }
+    }
+
     func refreshAI(fetch: Bool, force: Bool = false) {
         bg {
             let script = self.pluginDir.appendingPathComponent("ai_usage.sh").path
@@ -637,6 +652,8 @@ final class BarData: ObservableObject {
             let updated = accounts.compactMap(\.updated).max()
             main {
                 if accounts != self.ai { self.ai = accounts }
+                let acct = BarData.readClaudeAccount()
+                if acct != self.claudeAccount { self.claudeAccount = acct }
                 if updated != self.aiUpdated { self.aiUpdated = updated }
             }
         }

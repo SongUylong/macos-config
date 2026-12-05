@@ -61,6 +61,7 @@ ok "fonts"
 
 # ── Claude Code status line (Lumen colours) ──────────────────────────────────
 link "$DOTFILES/config/claude/statusline-command.sh" "$HOME/.claude/statusline-command.sh"
+mkdir -p "$HOME/.local/bin" && link "$DOTFILES/config/claude/claude-switch" "$HOME/.local/bin/claude-switch"
 if command -v jq >/dev/null && [[ -f "$HOME/.claude/settings.json" ]] \
    && [[ "$(jq -r '.statusLine.command // empty' "$HOME/.claude/settings.json")" != "bash ~/.claude/statusline-command.sh" ]]; then
   tmp="$(mktemp)"

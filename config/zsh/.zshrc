@@ -61,3 +61,13 @@ export PATH=/Users/eric/.strix/bin:$PATH
 # Qwen Code PATH block begin
 export PATH='/Users/eric/.local/bin':$PATH
 # Qwen Code PATH block end
+
+# Claude Switch: `claude` starts with whichever account is active (see claude-switch;
+# one click in the bar's control center). An explicit CLAUDE_CONFIG_DIR still wins.
+claude() {
+  if [[ -z "$CLAUDE_CONFIG_DIR" && "$(cat ~/.config/claude-switch/current 2>/dev/null)" == company ]]; then
+    CLAUDE_CONFIG_DIR="$HOME/.claude-company" command claude "$@"
+  else
+    command claude "$@"
+  fi
+}
