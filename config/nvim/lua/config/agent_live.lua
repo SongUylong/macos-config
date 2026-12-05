@@ -153,7 +153,7 @@ local function buffer_for(path)
   local real = vim.uv.fs_realpath(path) or path
   for _, buf in ipairs(api.nvim_list_bufs()) do
     local name = api.nvim_buf_get_name(buf)
-    if name ~= "" and vim.bo[buf].buftype == "" and (name == path or name == real or vim.uv.fs_realpath(name) == real) then return buf end
+    if name ~= "" and (vim.bo[buf].buftype == "" or pending_new[buf]) and (name == path or name == real or vim.uv.fs_realpath(name) == real) then return buf end
   end
   return vim.fn.bufadd(path)
 end
@@ -242,7 +242,13 @@ function M.preview(path, diff)
   local exists = vim.fn.filereadable(path) == 1
   local buf = bring(path, win)
   if not buf then return false end
-  if not exists then pending_new[buf] = true end
+  if not exists then
+    pending_new[buf] = true
+    -- Not a "real" file buffer until the agent has written it: otherwise Neovim notices the
+    -- file appearing on disk and asks "W13: file has been created after editing started".
+    vim.bo[buf].buftype = "nofile"
+    vim.bo[buf].swapfile = false
+  end
   if active and base[buf] == nil then base[buf] = exists and (text_of(buf) or "") or "" end
   api.nvim_buf_clear_namespace(buf, ns_pre, 0, -1)
   if vim.b[buf]._agentic_inline_diff_owner then return true end -- the plugin is drawing its own preview (asking permission)
@@ -291,6 +297,7 @@ function M.show(path)
   api.nvim_buf_clear_namespace(buf, ns_pre, 0, -1)
   if pending_new[buf] then -- it was opened before it existed: read it from disk now, all of it is new
     pending_new[buf] = nil
+    vim.bo[buf].buftype = ""
     api.nvim_buf_call(buf, function() vim.cmd("silent! edit!") end)
     M.remember(buf)
     base[buf] = ""
