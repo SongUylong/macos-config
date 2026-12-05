@@ -101,6 +101,7 @@ end
 local function activate(line)
   local action = rows[line]
   if not action then return end
+  require("config.layout").leave_review()
   local editor = require("config.agent_live").editor_win()
   if editor then api.nvim_set_current_win(editor) end
   if action.new then
@@ -125,7 +126,10 @@ function M.close()
 end
 
 function M.open()
+  local layout = require("config.layout")
+  layout.leave_review() -- Threads belongs to the code page
   if M.is_open() then return end
+  layout.left("threads") -- one panel on the left at a time
   local buf = api.nvim_create_buf(false, true)
   vim.bo[buf].bufhidden = "wipe"
   vim.bo[buf].filetype = "lumen_threads"
@@ -137,7 +141,7 @@ function M.open()
   for opt, value in pairs({ number = false, relativenumber = false, signcolumn = "no", foldcolumn = "0", wrap = false,
     cursorline = true, winfixwidth = true, winfixbuf = true, list = false, spell = false,
     winhighlight = "Normal:LumenPanel,NormalNC:LumenPanel,CursorLine:LumenThreadHover,WinBar:LumenPanel,WinBarNC:LumenPanel",
-    winbar = "%#LumenThreadHead#  Threads%=%#LumenThreadAge#n new · r refresh " }) do
+    winbar = "%#LumenThreadHead#  Threads" }) do
     vim.wo[win][opt] = value
   end
   local function map(lhs, fn) vim.keymap.set("n", lhs, fn, { buffer = buf, nowait = true, silent = true }) end

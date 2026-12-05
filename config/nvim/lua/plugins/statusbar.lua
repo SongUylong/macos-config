@@ -46,11 +46,11 @@ return {
       opts.sections = {
         lualine_a = {
           icon("󰙀", function() require("config.agent_threads").toggle() end, { color = lit("^lumen_threads$") }),
-          icon("󰉋", function() vim.cmd("Neotree toggle left") end, { color = lit("^neo%-tree$") }),
+          icon("󰉋", function() require("config.layout").files() end, { color = lit("^neo%-tree$") }),
         },
         lualine_b = {
           { "branch", icon = "󰘬", color = { fg = c.lav, bg = c.panel },
-            on_click = function() vim.schedule(function() vim.cmd("DiffviewOpen") end) end },
+            on_click = function() vim.schedule(function() require("config.layout").review() end) end },
           { "diff", colored = true, symbols = { added = "+", modified = "~", removed = "-" },
             diff_color = { added = { fg = c.green }, modified = { fg = c.gold }, removed = { fg = c.red } },
             color = { bg = c.panel } },

@@ -24,6 +24,7 @@ function M.ready(provider)
 end
 
 function M.chat(provider)
+  pcall(function() require("config.layout").leave_review() end) -- the agent lives on the code page
   if not M.ready(provider) then
     vim.notify("The agent adapter for " .. provider .. " is not installed", vim.log.levels.WARN, { title = "Agent panel" })
     return false
@@ -37,6 +38,7 @@ function M.chat(provider)
 end
 
 function M.toggle()
+  pcall(function() require("config.layout").leave_review() end)
   if not M.ready("claude-agent-acp") then return M.chat("claude-agent-acp") end
   require("agentic").toggle({ auto_add_to_context = false })
   vim.defer_fn(function()
@@ -424,18 +426,18 @@ return {
       { ",s", function() require("agentic").add_selection_or_file_to_context() end, mode = { "n", "x" }, desc = "Add selection to the chat" },
       { ",t", function() require("config.agent_threads").toggle() end, desc = "Threads sidebar" },
       { ",W", function()
-        vim.cmd("Neotree show left")
-        vim.defer_fn(function()
-          require("config.agent_threads").close()
-          require("config.agent_threads").open() -- after the tree, so Threads is the leftmost column
-          if not vim.bo.filetype:match("^Agentic") then M.toggle() end
-        end, 150)
-      end, desc = "Full Zed layout: threads | files | code | agent" },
+        require("config.agent_threads").open() -- closes the file tree: one panel on the left
+        if not vim.bo.filetype:match("^Agentic") then M.toggle() end
+      end, desc = "Layout: threads | code | agent" },
       { ",l", function() require("agentic").select_session() end, desc = "List chats" },
       { ",R", function() require("agentic").restore_session() end, desc = "Restore an old chat" },
       { ",S", function() M.stop() end, desc = "Stop the agent" },
       { ",D", function() require("agentic").add_buffer_diagnostics() end, desc = "Send this file's problems to the chat" },
-      { ",w", function() vim.cmd("Neotree show left") M.toggle() end, desc = "Zed layout: files | code | agent" },
+      { ",w", function()
+        require("config.layout").leave_review()
+        vim.cmd("Neotree show left")
+        if not vim.bo.filetype:match("^Agentic") then M.toggle() end
+      end, desc = "Layout: files | code | agent" },
     },
   },
   {

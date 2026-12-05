@@ -32,7 +32,7 @@ local buttons = {
   { "󰈈 Preview", "LumenBtnDim", gs("preview_hunk_inline") },
   { "󰕌 Undo", "LumenBtnDim", gs("reset_hunk") },
   { "󰊢 Review", "LumenBtn", function()
-      if next(require("diffview.lib").views) == nil then vim.cmd("DiffviewOpen") else vim.cmd("DiffviewClose") end
+      require("config.layout").review()
     end },
   { "✓ Accept", "LumenBtnGo", function() vim.cmd("ClaudeCodeDiffAccept") end },
   { "✗ Discard", "LumenBtnNo", function() vim.cmd("ClaudeCodeDiffDeny") end },

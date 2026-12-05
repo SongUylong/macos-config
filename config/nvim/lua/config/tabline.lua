@@ -60,6 +60,8 @@ end
 
 function _G.LumenTabClick(id)
   if id == 1 then M.step(-1) elseif id == 2 then M.step(1) elseif id == 3 then M.pick() elseif id == 4 then M.close()
+  elseif id == 5 then require("config.layout").leave_review()
+  elseif id == 6 then pcall(vim.cmd, "DiffviewClose")
   elseif id >= 100 then pcall(vim.cmd, (id - 100) .. "tabnext") end
 end
 
@@ -67,6 +69,11 @@ local function esc(s) return (s:gsub("%%", "%%%%")) end
 local function btn(id, label, hl) return ("%%#%s#%%%d@v:lua.LumenTabClick@ %s %%X"):format(hl, id, label) end
 
 function _G.LumenTabs()
+  local layout = require("config.layout")
+  if layout.is_review() then -- the Review page: say so, and offer the way back
+    return "%#LumenTabFill# %#LumenTabOn#  Review changes %#LumenTabFill# %#LumenTabPath#click a file on the left to see what changed%#LumenTabFill#%="
+      .. btn(5, "‹ Back to code", "LumenTabBtn") .. "%#LumenTabFill# " .. btn(6, "✕ Close review", "LumenTabBtn") .. "%#LumenTabFill# "
+  end
   local buf = M.current()
   local out = { "%#LumenTabFill# " }
   if buf then
@@ -91,8 +98,10 @@ function _G.LumenTabs()
   end
   local pages = vim.fn.tabpagenr("$")
   if pages > 1 then -- Review (Diffview) opens its own page: show the pages so you can click back
-    for i = 1, pages do
-      out[#out + 1] = "%#LumenTabFill# " .. btn(100 + i, (i == vim.fn.tabpagenr() and "● " or "") .. "view " .. i, i == vim.fn.tabpagenr() and "LumenTabOn" or "LumenTabBtn")
+    for i, tab in ipairs(api.nvim_list_tabpages()) do
+      if tab ~= api.nvim_get_current_tabpage() then
+        out[#out + 1] = "%#LumenTabFill# " .. btn(100 + i, layout.is_review(tab) and " Review ›" or ("page " .. i), "LumenTabBtn")
+      end
     end
   end
   out[#out + 1] = "%#LumenTabFill# "

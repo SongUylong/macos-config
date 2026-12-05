@@ -31,7 +31,7 @@ return {
     keys = {
       { ",a", "<cmd>ClaudeCodeDiffAccept<cr>", desc = "Accept Claude's edit" },
       { ",d", "<cmd>ClaudeCodeDiffDeny<cr>", desc = "Reject Claude's edit" },
-      { ",r", "<cmd>DiffviewOpen<cr>", desc = "Review all changes" },
+      { ",r", function() require("config.layout").review() end, desc = "Review all changes (again: close)" },
       { ",q", "<cmd>DiffviewClose<cr>", desc = "Close review" },
       { ",n", function() require("gitsigns").nav_hunk("next") end, desc = "Next change" },
       { ",p", function() require("gitsigns").nav_hunk("prev") end, desc = "Previous change" },
