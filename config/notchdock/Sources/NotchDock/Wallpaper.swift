@@ -25,6 +25,7 @@ final class WallpaperController {
         let displayID: CGDirectDisplayID
         var covered = false
         var mostlyCovered = false
+        var coverage: CGFloat = 0
         var drawn = false
         init(window: NSWindow, layer: CAMetalLayer, displayID: CGDirectDisplayID) {
             self.window = window; self.layer = layer; self.displayID = displayID
@@ -145,6 +146,7 @@ final class WallpaperController {
             // because translucent terminals and the gaps between tiles still show the scene.
             s.covered = dark || !s.window.occlusionState.contains(.visible)
             s.mostlyCovered = area >= Self.coveredFraction * bounds.width * bounds.height
+            s.coverage = area / max(1, bounds.width * bounds.height)
             if (was && !s.covered) || !s.drawn { draw(s) }   // one fresh frame when it comes back into view
             if was != s.covered || ProcessInfo.processInfo.environment["WALL_DEBUG"] != nil {
                 Self.log("display \(s.displayID): covered=\(s.covered) mostly=\(s.mostlyCovered) dark=\(dark) visible=\(s.window.occlusionState.contains(.visible)) area=\(Int(area)) of \(Int(bounds.width * bounds.height)) windows=\(windows.count)")
@@ -195,7 +197,9 @@ final class WallpaperController {
 
     private func startTimer() {
         let open = surfaces.contains { !$0.covered && !$0.mostlyCovered }
-        let fps = !open ? 8 : Self.onBattery() ? 8 : Self.frameRate
+        // Only the gaps between windows show (95%+ covered): 4 frames a second is plenty there.
+        let slivers = !open && surfaces.allSatisfy { $0.covered || $0.coverage >= 0.95 }
+        let fps: Double = slivers ? 4 : !open ? 8 : Self.onBattery() ? 8 : Self.frameRate
         if timer != nil, fps == timerFPS { return }
         stopTimer()
         timerFPS = fps
