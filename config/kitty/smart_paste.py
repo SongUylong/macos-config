@@ -44,9 +44,17 @@ def handle_result(args, answer, target_window_id, boss):
     if w is None:
         log("no window")
         return
-    info = clipboard_info()
-    has_image = any(t in info for t in ("PNGf", "TIFF", "JPEG", "GIFf"))
-    has_text = any(t in info for t in ("utf8", "string", "Unicode text", "ut16"))
+    # Ask kitty itself which types are on the clipboard (instant). The old osascript
+    # check took ~0.6 s with a big screenshot copied; it stays only as a fallback.
+    try:
+        mimes = boss.clipboard.get_available_mime_types_for_paste()
+        has_image = any(m.startswith("image/") for m in mimes)
+        has_text = any(m.startswith("text/") for m in mimes)
+    except Exception as e:
+        log(f"mime check failed ({e}), using osascript")
+        info = clipboard_info()
+        has_image = any(t in info for t in ("PNGf", "TIFF", "JPEG", "GIFf"))
+        has_text = any(t in info for t in ("utf8", "string", "Unicode text", "ut16"))
     if has_image and not has_text:
         # Send a real Ctrl+V key press, encoded for whatever keyboard mode the program
         # asked for (Claude Code uses kitty's extended keyboard protocol, where a raw

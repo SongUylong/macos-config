@@ -227,10 +227,21 @@ app.setActivationPolicy(.accessory)
 
 // Our own outline windows must not trigger syncs (ordering one would loop forever).
 var ownWindows = Set<UInt32>()
+var settleWork: DispatchWorkItem?
 let onServerEvent: SLSProc = { event, data, len, _ in
     if (806...811).contains(event), let data, len >= 4, ownWindows.contains(data.load(as: UInt32.self)) { return }
     switch event {
-    case 806, 807, 1325, 1326: DispatchQueue.main.async { requestSync() }   // focus changes arrive as 1308/AX
+    case 806, 807, 1325, 1326:   // focus changes arrive as 1308/AX
+        DispatchQueue.main.async {
+            requestSync()
+            // The window list can still report the old size while an app (Qt apps like Telegram,
+            // or a yabai re-tile) finishes resizing, which left the outline at the old frame until
+            // the 3 s safety timer. Look again once things have settled.
+            settleWork?.cancel()
+            let w = DispatchWorkItem { requestSync(); DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { requestSync() } }
+            settleWork = w
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12, execute: w)
+        }
     case 808, 811: DispatchQueue.main.async { requestSync(restack: true) }
     default:
         DispatchQueue.main.async {
