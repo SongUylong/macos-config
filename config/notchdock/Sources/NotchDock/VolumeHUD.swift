@@ -6,8 +6,10 @@ import SwiftUI
 /// The Lumen volume display. macOS draws its own grey bubble for the volume keys and offers no
 /// way to restyle it, so the keys are taken over here: this sets the volume itself (same 16
 /// steps; Shift+Option gives quarter steps) and shows a pixel panel under the top bar instead.
-/// Only volume up / down / mute are handled. If the output device has no volume control
-/// (some HDMI displays) the key is passed on to macOS untouched.
+/// The brightness keys get the same treatment for the built-in display (16 steps, Shift+Option
+/// for quarter steps). A key is passed on to macOS untouched whenever it cannot be handled here:
+/// an output device with no volume control (some HDMI displays), or no built-in display to dim.
+/// Other media keys (play, next, keyboard light) are never touched.
 /// Turn it off with: defaults write com.eric.notchdock lumenVolumeHUD -bool false
 final class VolumeHUDController {
     private var tap: CFMachPort?
@@ -38,12 +40,20 @@ final class VolumeHUDController {
             }
             let key = (ns.data1 & 0xFFFF0000) >> 16
             let down = ((ns.data1 & 0xFF00) >> 8) == 0xA
-            guard key == 0 || key == 1 || key == 7 else { return Unmanaged.passUnretained(event) } // up, down, mute
-            guard Audio.hasVolume else { return Unmanaged.passUnretained(event) }
-            if down {
-                let fine = ns.modifierFlags.contains(.option) && ns.modifierFlags.contains(.shift)
-                c.handle(key: key, fine: fine)
+            let fine = ns.modifierFlags.contains(.option) && ns.modifierFlags.contains(.shift)
+            if key == 2 || key == 3 { // brightness up, down
+                guard Backlight.level != nil else { return Unmanaged.passUnretained(event) }
+                if down { c.handleBrightness(up: key == 2, fine: fine) }
+                return nil
             }
+            if key == 21 || key == 22 { // keyboard light up, down (keyboards that have these keys)
+                guard KeyLight.level != nil else { return Unmanaged.passUnretained(event) }
+                if down { c.handleKeyLight(up: key == 21, fine: fine) }
+                return nil
+            }
+            guard key == 0 || key == 1 || key == 7 else { return Unmanaged.passUnretained(event) } // volume up, down, mute
+            guard Audio.hasVolume else { return Unmanaged.passUnretained(event) }
+            if down { c.handle(key: key, fine: fine) }
             return nil // swallowed: macOS does not show its own bubble
         }, userInfo: me)
         guard let tap else {
@@ -71,15 +81,34 @@ final class VolumeHUDController {
         default: // mute
             muted.toggle(); Audio.muted = muted
         }
-        show(volume: v, muted: muted)
+        show(.volume, level: v, muted: muted)
+    }
+
+    private func handleBrightness(up: Bool, fine: Bool) {
+        guard let now = Backlight.level else { return }
+        let step: Float = fine ? 1.0 / 64 : 1.0 / 16
+        let v = min(1, max(0, (now / step).rounded() * step + (up ? step : -step)))
+        Backlight.level = v
+        show(.brightness, level: v, muted: false)
+    }
+
+    private func handleKeyLight(up: Bool, fine: Bool) {
+        guard let now = KeyLight.level else { return }
+        let step: Float = fine ? 1.0 / 64 : 1.0 / 16
+        let v = min(1, max(0, (now / step).rounded() * step + (up ? step : -step)))
+        KeyLight.level = v
+        show(.keyLight, level: v, muted: false)
     }
 
     // MARK: panel
 
-    private func show(volume: Float, muted: Bool) {
-        model.volume = volume
+    private func show(_ kind: VolumeHUDModel.Kind, level: Float, muted: Bool) {
+        model.kind = kind
+        model.volume = level
         model.muted = muted
-        guard let screen = NSScreen.main ?? NSScreen.screens.first else { return }
+        // brightness belongs to the built-in display, so show it there
+        let builtIn = NSScreen.screens.first { ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID).map { CGDisplayIsBuiltin($0) != 0 } ?? false }
+        guard let screen = (kind != .volume ? builtIn : nil) ?? NSScreen.main ?? NSScreen.screens.first else { return }
         if panel == nil {
             let p = FloatingPanel(rect: .zero, level: NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 3))
             p.ignoresMouseEvents = true
@@ -108,20 +137,36 @@ final class VolumeHUDController {
 }
 
 final class VolumeHUDModel: ObservableObject {
+    enum Kind { case volume, brightness, keyLight }
+    @Published var kind = Kind.volume
     @Published var volume: Float = 0
     @Published var muted = false
 }
 
-/// Pixel panel: speaker sprite, 16 gold cells, and the level as a number.
+private enum HUDSprites {
+    static let sun = ["...x...", "x.....x", "..xxx..", "x.xxx.x", "..xxx..", "x.....x", "...x..."]
+    static let keys = ["xxxxxxxxx", "x.x.x.x.x", "xxxxxxxxx", "x.x.x.x.x", "xxxxxxxxx", "x..xxx..x", "xxxxxxxxx"]
+    static let sunDim = [".......", ".......", "..xxx..", "..xxx..", "..xxx..", ".......", "......."]
+}
+
+/// Pixel panel: speaker (or sun) sprite, 16 gold cells, and the level as a number.
 private struct VolumeHUDView: View {
     @ObservedObject var model: VolumeHUDModel
     var body: some View {
         let silent = model.muted || model.volume <= 0.001
         let lit = Int((model.volume * 16).rounded())
         HStack(spacing: 12) {
-            PixelSprite(rows: silent ? BarSprites.volMuted : model.volume < 0.5 ? BarSprites.volLow : BarSprites.volHigh,
-                        colors: ["x": silent ? Lumen.textDim : Lumen.text, "r": Lumen.red], pixel: 3)
-                .frame(width: 24, height: 21)
+            if model.kind == .keyLight {
+                PixelSprite(rows: HUDSprites.keys, colors: ["x": model.volume <= 0.001 ? Lumen.textDim : Lumen.gold], pixel: 3)
+                    .frame(width: 27, height: 21)
+            } else if model.kind == .brightness {
+                PixelSprite(rows: model.volume < 0.2 ? HUDSprites.sunDim : HUDSprites.sun, colors: ["x": Lumen.gold], pixel: 3)
+                    .frame(width: 24, height: 21)
+            } else {
+                PixelSprite(rows: silent ? BarSprites.volMuted : model.volume < 0.5 ? BarSprites.volLow : BarSprites.volHigh,
+                            colors: ["x": silent ? Lumen.textDim : Lumen.text, "r": Lumen.red], pixel: 3)
+                    .frame(width: 24, height: 21)
+            }
             HStack(spacing: 3) {
                 ForEach(0..<16, id: \.self) { i in
                     Rectangle()
@@ -193,6 +238,70 @@ private enum Audio {
             let dev = device
             guard AudioObjectHasProperty(dev, &a) else { return }
             AudioObjectSetPropertyData(dev, &a, 0, nil, UInt32(MemoryLayout<UInt32>.size), &m)
+        }
+    }
+}
+
+/// Brightness of the built-in display, through the same private DisplayServices calls that
+/// System Settings uses (there is no public API). `level` is nil when there is no built-in
+/// display or the calls are missing, and then the keys are left to macOS.
+enum Backlight {
+    private typealias Get = @convention(c) (CGDirectDisplayID, UnsafeMutablePointer<Float>) -> Int32
+    private typealias Set = @convention(c) (CGDirectDisplayID, Float) -> Int32
+    private static let lib = dlopen("/System/Library/PrivateFrameworks/DisplayServices.framework/DisplayServices", RTLD_LAZY)
+    private static let getFn: Get? = dlsym(lib, "DisplayServicesGetBrightness").map { unsafeBitCast($0, to: Get.self) }
+    private static let setFn: Set? = dlsym(lib, "DisplayServicesSetBrightness").map { unsafeBitCast($0, to: Set.self) }
+
+    private static var display: CGDirectDisplayID? {
+        var ids = [CGDirectDisplayID](repeating: 0, count: 8)
+        var n: UInt32 = 0
+        guard CGGetOnlineDisplayList(8, &ids, &n) == .success else { return nil }
+        return ids.prefix(Int(n)).first { CGDisplayIsBuiltin($0) != 0 && CGDisplayIsAsleep($0) == 0 }
+    }
+
+    static var level: Float? {
+        get {
+            guard let getFn, setFn != nil, let d = display else { return nil }
+            var v: Float = 0
+            return getFn(d, &v) == 0 ? v : nil
+        }
+        set {
+            guard let setFn, let d = display, let v = newValue else { return }
+            _ = setFn(d, min(max(v, 0), 1))
+        }
+    }
+}
+
+/// The keyboard backlight, through CoreBrightness's KeyboardBrightnessClient (private; it is what
+/// Control Centre uses). `level` is nil on a Mac or keyboard without a backlight.
+enum KeyLight {
+    private typealias Get = @convention(c) (AnyObject, Selector, UInt64) -> Float
+    private typealias Set = @convention(c) (AnyObject, Selector, Float, UInt64) -> Bool
+    private static let getSel = NSSelectorFromString("brightnessForKeyboard:")
+    private static let setSel = NSSelectorFromString("setBrightness:forKeyboard:")
+    private static let client: NSObject? = {
+        dlopen("/System/Library/PrivateFrameworks/CoreBrightness.framework/CoreBrightness", RTLD_LAZY)
+        guard let cls = NSClassFromString("KeyboardBrightnessClient") as? NSObject.Type else { return nil }
+        let c = cls.init()
+        return c.responds(to: getSel) && c.responds(to: setSel) ? c : nil
+    }()
+    private static let keyboard: UInt64? = {
+        guard let client else { return nil }
+        let idsSel = NSSelectorFromString("copyKeyboardBacklightIDs")
+        guard client.responds(to: idsSel), let ids = client.perform(idsSel)?.takeRetainedValue() as? [NSNumber], let first = ids.first else { return nil }
+        return first.uint64Value
+    }()
+
+    static var level: Float? {
+        get {
+            guard let client, let keyboard else { return nil }
+            let fn = unsafeBitCast(client.method(for: getSel), to: Get.self)
+            return fn(client, getSel, keyboard)
+        }
+        set {
+            guard let client, let keyboard, let v = newValue else { return }
+            let fn = unsafeBitCast(client.method(for: setSel), to: Set.self)
+            _ = fn(client, setSel, min(max(v, 0), 1), keyboard)
         }
     }
 }

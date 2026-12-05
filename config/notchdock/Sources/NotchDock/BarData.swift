@@ -112,6 +112,9 @@ final class BarData: ObservableObject {
     @Published var volume = 0
     @Published var muted = false
     @Published var mic = 0
+    /// Display and keyboard backlight, 0-100; nil when this Mac has no such control. Read when the control centre opens.
+    @Published var brightness: Int?
+    @Published var keyLight: Int?
     @Published var wifi = ""
     @Published var ip = ""
     @Published var btDevices: [String] = []
@@ -228,6 +231,7 @@ final class BarData: ObservableObject {
         liveTimers = []
         guard open == .stats else { return }
         refreshAlertVolume()
+        refreshLights()
         lastCPU = nil
         refreshStats()
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.refreshStats() }
@@ -532,6 +536,14 @@ final class BarData: ObservableObject {
         let m = muted
         bg { sh("osascript -e 'set volume output muted \(m)'") }
     }
+    func refreshLights() {
+        let b = Backlight.level.map { Int(($0 * 100).rounded()) }
+        let k = KeyLight.level.map { Int(($0 * 100).rounded()) }
+        if b != brightness { brightness = b }
+        if k != keyLight { keyLight = k }
+    }
+    func setBrightness(_ v: Int) { brightness = v; Backlight.level = Float(v) / 100 }
+    func setKeyLight(_ v: Int) { keyLight = v; KeyLight.level = Float(v) / 100 }
     func setMic(_ v: Int) {
         mic = v
         bg { sh("osascript -e 'set volume input volume \(v)'") }

@@ -718,7 +718,7 @@ struct TopBarView: View {
     private var soundCard: some View {
         let vol = Binding(get: { Double(data.volume) }, set: { data.volume = Int($0) })
         let mic = Binding(get: { Double(data.mic) }, set: { data.mic = Int($0) })
-        return LumenCard(title: "SOUND") {
+        return LumenCard(title: "SOUND & LIGHT") {
             HStack(spacing: 10) {
                 LumenIconButton(symbol: data.muted || data.volume == 0 ? "speaker.slash.fill" : "speaker.wave.3.fill",
                                 tip: "Mute output", width: 36, height: 32) { data.toggleMute() }
@@ -732,6 +732,25 @@ struct TopBarView: View {
                 BarSlider(value: mic) { data.setMic(Int($0)) }
                 Text(data.mic == 0 ? "muted" : "\(data.mic)%").font(Lumen.barLabel(13))
                     .foregroundStyle(data.mic == 0 ? Lumen.red : Lumen.text).frame(width: 46, alignment: .trailing)
+            }
+            if let b = data.brightness {
+                HStack(spacing: 10) {
+                    LumenIconButton(symbol: b < 50 ? "sun.min.fill" : "sun.max.fill", tip: "Screen brightness", width: 36, height: 32) {
+                        data.setBrightness(b > 50 ? 50 : 100)
+                    }
+                    BarSlider(value: Binding(get: { Double(data.brightness ?? 0) }, set: { data.setBrightness(Int($0)) })) { data.setBrightness(Int($0)) }
+                    Text("\(b)%").font(Lumen.barLabel(13)).foregroundStyle(Lumen.text).frame(width: 46, alignment: .trailing)
+                }
+            }
+            if let k = data.keyLight {
+                HStack(spacing: 10) {
+                    LumenIconButton(symbol: k == 0 ? "keyboard" : "keyboard.fill", tip: "Keyboard light on / off", width: 36, height: 32) {
+                        data.setKeyLight(k == 0 ? 50 : 0)
+                    }
+                    BarSlider(value: Binding(get: { Double(data.keyLight ?? 0) }, set: { data.setKeyLight(Int($0)) })) { data.setKeyLight(Int($0)) }
+                    Text(k == 0 ? "off" : "\(k)%").font(Lumen.barLabel(13))
+                        .foregroundStyle(k == 0 ? Lumen.textDim : Lumen.text).frame(width: 46, alignment: .trailing)
+                }
             }
         }
     }
