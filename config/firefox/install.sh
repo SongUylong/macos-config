@@ -48,6 +48,15 @@ cp "$here/config.css" "$profile/chrome/config.css"
 { cat "$here/textfox/user.js"; fill "$here/lumen-prefs.js"; } > "$profile/user.js"
 echo "installed into $profile"
 
+# 1b. Bookmarks toolbar: the daily set from policies.json (Firefox adds each one once; ones you
+# delete stay deleted only if you also remove them from policies.json). Lives in the app bundle.
+if mkdir -p "$app/Contents/Resources/distribution" 2>/dev/null \
+   && install -m 644 "$here/policies.json" "$app/Contents/Resources/distribution/policies.json" 2>/dev/null; then
+    echo "bookmarks policy installed into $app"
+else
+    echo "!! could not write the bookmarks policy into $app" >&2
+fi
+
 # 2. New tab = Lumen start page. Firefox only allows this from a startup config
 # inside the app itself. No sudo is used: a Homebrew cask install is owned by
 # you; if macOS refuses, the commands to run by hand are printed instead.

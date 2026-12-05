@@ -1,0 +1,221 @@
+{
+  "policies": {
+    "Bookmarks": [
+      {
+        "Title": "Gmail",
+        "URL": "https://mail.google.com/",
+        "Placement": "toolbar"
+      },
+      {
+        "Title": "Calendar",
+        "URL": "https://calendar.google.com/",
+        "Placement": "toolbar"
+      },
+      {
+        "Title": "Drive",
+        "URL": "https://drive.google.com/",
+        "Placement": "toolbar"
+      },
+      {
+        "Title": "Classroom",
+        "URL": "https://classroom.google.com/",
+        "Placement": "toolbar"
+      },
+      {
+        "Title": "GitHub",
+        "URL": "https://github.com/SongUylong?tab=repositories",
+        "Placement": "toolbar"
+      },
+      {
+        "Title": "Claude",
+        "URL": "https://claude.ai/",
+        "Placement": "toolbar"
+      },
+      {
+        "Title": "YouTube",
+        "URL": "https://www.youtube.com/",
+        "Placement": "toolbar"
+      },
+      {
+        "Title": "Telegram",
+        "URL": "https://web.telegram.org/",
+        "Placement": "toolbar"
+      },
+      {
+        "Title": "macos-config",
+        "URL": "https://github.com/SongUylong/macos-config",
+        "Placement": "toolbar",
+        "Folder": "Dev"
+      },
+      {
+        "Title": "fedora-config",
+        "URL": "https://github.com/SongUylong/fedora-config",
+        "Placement": "toolbar",
+        "Folder": "Dev"
+      },
+      {
+        "Title": "lumen",
+        "URL": "https://github.com/SongUylong/lumen",
+        "Placement": "toolbar",
+        "Folder": "Dev"
+      },
+      {
+        "Title": "Vercel",
+        "URL": "https://vercel.com/dashboard",
+        "Placement": "toolbar",
+        "Folder": "Dev"
+      },
+      {
+        "Title": "localhost:3000",
+        "URL": "http://localhost:3000/",
+        "Placement": "toolbar",
+        "Folder": "Dev"
+      },
+      {
+        "Title": "MDN",
+        "URL": "https://developer.mozilla.org/",
+        "Placement": "toolbar",
+        "Folder": "Dev"
+      },
+      {
+        "Title": "shadcn/ui",
+        "URL": "https://ui.shadcn.com/",
+        "Placement": "toolbar",
+        "Folder": "Dev"
+      },
+      {
+        "Title": "Tailwind CSS",
+        "URL": "https://tailwindcss.com/docs",
+        "Placement": "toolbar",
+        "Folder": "Dev"
+      },
+      {
+        "Title": "Next.js docs",
+        "URL": "https://nextjs.org/docs",
+        "Placement": "toolbar",
+        "Folder": "Dev"
+      },
+      {
+        "Title": "Can I use",
+        "URL": "https://caniuse.com/",
+        "Placement": "toolbar",
+        "Folder": "Dev"
+      },
+      {
+        "Title": "Claude usage",
+        "URL": "https://claude.ai/settings/usage",
+        "Placement": "toolbar",
+        "Folder": "AI"
+      },
+      {
+        "Title": "Claude Console",
+        "URL": "https://console.anthropic.com/",
+        "Placement": "toolbar",
+        "Folder": "AI"
+      },
+      {
+        "Title": "Claude Code docs",
+        "URL": "https://docs.claude.com/en/docs/claude-code/overview",
+        "Placement": "toolbar",
+        "Folder": "AI"
+      },
+      {
+        "Title": "ChatGPT",
+        "URL": "https://chatgpt.com/",
+        "Placement": "toolbar",
+        "Folder": "AI"
+      },
+      {
+        "Title": "Gemini",
+        "URL": "https://gemini.google.com/",
+        "Placement": "toolbar",
+        "Folder": "AI"
+      },
+      {
+        "Title": "Perplexity",
+        "URL": "https://www.perplexity.ai/",
+        "Placement": "toolbar",
+        "Folder": "AI"
+      },
+      {
+        "Title": "Notion",
+        "URL": "https://www.notion.so/",
+        "Placement": "toolbar",
+        "Folder": "Work"
+      },
+      {
+        "Title": "Canva",
+        "URL": "https://www.canva.com/",
+        "Placement": "toolbar",
+        "Folder": "Work"
+      },
+      {
+        "Title": "Docs",
+        "URL": "https://docs.google.com/document/",
+        "Placement": "toolbar",
+        "Folder": "Work"
+      },
+      {
+        "Title": "Sheets",
+        "URL": "https://docs.google.com/spreadsheets/",
+        "Placement": "toolbar",
+        "Folder": "Work"
+      },
+      {
+        "Title": "Slides",
+        "URL": "https://docs.google.com/presentation/",
+        "Placement": "toolbar",
+        "Folder": "Work"
+      },
+      {
+        "Title": "Meet",
+        "URL": "https://meet.google.com/",
+        "Placement": "toolbar",
+        "Folder": "Work"
+      },
+      {
+        "Title": "Translate",
+        "URL": "https://translate.google.com/",
+        "Placement": "toolbar",
+        "Folder": "Work"
+      },
+      {
+        "Title": "Excalidraw",
+        "URL": "https://excalidraw.com/",
+        "Placement": "toolbar",
+        "Folder": "Tools"
+      },
+      {
+        "Title": "Squoosh (images)",
+        "URL": "https://squoosh.app/",
+        "Placement": "toolbar",
+        "Folder": "Tools"
+      },
+      {
+        "Title": "Regex101",
+        "URL": "https://regex101.com/",
+        "Placement": "toolbar",
+        "Folder": "Tools"
+      },
+      {
+        "Title": "JSON Crack",
+        "URL": "https://jsoncrack.com/editor",
+        "Placement": "toolbar",
+        "Folder": "Tools"
+      },
+      {
+        "Title": "Speedtest",
+        "URL": "https://fast.com/",
+        "Placement": "toolbar",
+        "Folder": "Tools"
+      },
+      {
+        "Title": "Firefox Add-ons",
+        "URL": "https://addons.mozilla.org/",
+        "Placement": "toolbar",
+        "Folder": "Tools"
+      }
+    ],
+    "NoDefaultBookmarks": true
+  }
+}

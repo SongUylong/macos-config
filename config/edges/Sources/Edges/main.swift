@@ -167,6 +167,7 @@ func sync() {
     var seen = Set<CGWindowID>()
     var all: [UInt32] = []
     var activeFound = false
+    var inFront: [CGRect] = []   // windows already passed: the list runs front to back
     for info in list {
         guard (info[kCGWindowLayer as String] as? Int) == 0,
               let pid = info[kCGWindowOwnerPID as String] as? pid_t, pid != myPID,
@@ -177,6 +178,10 @@ func sync() {
               let rect = CGRect(dictionaryRepresentation: b), rect.width >= 60, rect.height >= 60
         else { continue }
         all.append(wid)
+        // Completely behind another window (a zoomed or full-screen tile on top): no outline,
+        // or its edge shows as a stray line across the window in front.
+        let hiddenBehind = inFront.contains { $0.insetBy(dx: -4, dy: -4).contains(rect) }
+        inFront.append(rect)
         // Full screen: either the window sits on a full-screen app's desktop (on a notched Mac it
         // is shorter than the screen), or it covers the whole screen. Either way, no outline.
         if let sp = spaceOf(wid), SLSSpaceGetType(cid, sp) == 4 { continue }
@@ -186,7 +191,7 @@ func sync() {
         let isActive = focusedID.map { $0 == wid }
             ?? (!activeFound && pid == front && rect.width >= 200 && rect.height >= 150)
         if isActive { activeFound = true }
-        guard isActive || showInactive else { continue }
+        guard isActive || (showInactive && !hiddenBehind) else { continue }
         seen.insert(wid)
         let o = outlines[wid] ?? spare.popLast() ?? { let n = Outline(); ownWindows.insert(UInt32(n.window.windowNumber)); return n }()
         outlines[wid] = o

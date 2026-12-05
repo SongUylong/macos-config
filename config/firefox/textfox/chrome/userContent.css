@@ -1,12 +1,2 @@
- /*    __            __  ____            */
- /*   / /____  _  __/ /_/ __/___  _  __  */
- /*  / __/ _ \| |/_/ __/ /_/ __ \| |/_/  */
- /* / /_/  __/>  </ /_/ __/ /_/ />  <    */
- /* \__/\___/_/|_|\__/_/  \____/_/|_|    */
-
-@import url("content/about.css");
-@import url("content/newtab.css");
-
-/* configurations - DO NOT CHANGE ORDER */
-@import url("defaults.css");
-@import url("config.css");
+/* See userChrome.css: Lumen styling of Firefox's own pages only while the theme is on. */
+@import url("lumen-content.css") -moz-pref("lumen.theme.enabled");

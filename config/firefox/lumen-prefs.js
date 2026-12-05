@@ -15,10 +15,9 @@ user_pref("browser.ml.chat.shortcuts", false);
 user_pref("browser.ml.linkPreview.enabled", false);            // AI link previews
 user_pref("browser.tabs.groups.smart.enabled", false);         // AI tab-group names
 user_pref("sidebar.revamp", true);                             // vertical tabs on the left
-user_pref("sidebar.verticalTabs", true);
 user_pref("sidebar.main.tools", "history,bookmarks");          // no AI chat / extra tools
 user_pref("sidebar.visibility", "always-show");
-user_pref("browser.toolbars.bookmarks.visibility", "never");
+user_pref("browser.toolbars.bookmarks.visibility", "always");   // the daily bookmarks (policies.json)
 user_pref("extensions.pocket.enabled", false);
 user_pref("browser.shell.checkDefaultBrowser", false);
 user_pref("browser.aboutwelcome.enabled", false);              // no first-run welcome tour
@@ -40,7 +39,6 @@ user_pref("browser.newtabpage.activity-stream.feeds.topsites", true);
 user_pref("browser.newtabpage.activity-stream.topSitesRows", 1);
 user_pref("browser.newtabpage.activity-stream.feeds.telemetry", false);
 user_pref("browser.newtabpage.activity-stream.telemetry", false);
-user_pref("browser.startup.homepage", "@NEWTAB_URL@");
 user_pref("browser.startup.page", 3);                          // reopen last tabs
 
 // -- Address bar: no sponsored or "trending" suggestions --
@@ -56,7 +54,6 @@ user_pref("general.smoothScroll.msdPhysics.enabled", true);    // macOS-like gli
 user_pref("browser.sessionstore.interval", 60000);             // fewer disk writes
 
 // -- Look --
-user_pref("layout.css.prefers-color-scheme.content-override", 0); // websites in dark mode
 
 // -- Privacy: no telemetry or studies --
 user_pref("datareporting.healthreport.uploadEnabled", false);

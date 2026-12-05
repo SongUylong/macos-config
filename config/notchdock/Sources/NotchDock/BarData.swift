@@ -613,7 +613,21 @@ final class BarData: ObservableObject {
                 sh("'\(script)' >/dev/null 2>&1", env: ["NAME": "ai_footer", "SENDER": force ? "mouse.clicked" : "routine"])
             }
             var accounts: [AIAccount] = []
-            for (id, title) in [("personal", "Claude Personal"), ("company", "Claude Company")] {
+            // Name each sign-in by the account it really holds, not by its folder: a work address
+            // is "Company", a public mail address is "Personal". Two folders signed in to the
+            // same account are one row (the fresher reading wins).
+            let home = FileManager.default.homeDirectoryForCurrentUser
+            func email(_ path: String) -> String? {
+                guard let d = try? Data(contentsOf: home.appendingPathComponent(path)),
+                      let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
+                      let a = o["oauthAccount"] as? [String: Any] else { return nil }
+                return (a["emailAddress"] as? String)?.lowercased()
+            }
+            let publicMail: Set<String> = ["gmail.com", "googlemail.com", "outlook.com", "hotmail.com", "live.com", "icloud.com", "me.com", "yahoo.com", "proton.me", "protonmail.com"]
+            var byEmail: [String: Int] = [:]
+            for (id, fallback, cfg) in [("personal", "Claude Personal", ".claude.json"), ("company", "Claude Company", ".claude-company/.claude.json")] {
+                let mail = email(cfg)
+                let title = mail.map { m in publicMail.contains(String(m.split(separator: "@").last ?? "")) ? "Claude Personal" : "Claude Company" } ?? fallback
                 // Two sources per account: the usage API (polled slowly, it rate-limits hard) and the
                 // live numbers Claude Code's status line saves on every render. Use the newer one.
                 let api = "claude_\(id).json", live = "claude_live_\(id).json"
@@ -623,6 +637,13 @@ final class BarData: ObservableObject {
                 var a = AIAccount(id: id, title: title)
                 a.fiveHour = Self.claudeMeter(o["five_hour"]); a.weekly = Self.claudeMeter(o["seven_day"])
                 a.updated = self.modified(file); a.live = useLive
+                if let m = mail, let i = byEmail[m] {      // same account as an earlier row
+                    if (a.updated ?? .distantPast) > (accounts[i].updated ?? .distantPast) {
+                        let keep = accounts[i].id; accounts[i] = a; _ = keep
+                    }
+                    continue
+                }
+                if let m = mail { byEmail[m] = accounts.count }
                 accounts.append(a)
             }
             if let o = self.json("codex_usage.json") as? [String: Any], let rl = o["rate_limit"] as? [String: Any] {
