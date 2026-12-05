@@ -1,0 +1,7 @@
+{
+  "name": "lumen-mods",
+  "owner": { "name": "Lumen" },
+  "plugins": [
+    { "name": "lumen-pixel", "source": "./lumen-pixel", "description": "Lumen Pixel look for the Claude app: purple ink, gold and lavender, with a pixel night sky." }
+  ]
+}
