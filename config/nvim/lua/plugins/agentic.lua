@@ -140,6 +140,7 @@ function M.on_tool(msg)
   if id then calls[id] = call end
   local path = abs(call.path)
   if not path then return end
+  if msg.status == "failed" then return end
   local live = require("config.agent_live")
   local done = msg.status == "completed"
   if READS[call.kind or ""] then
@@ -255,21 +256,24 @@ return {
           -- Follow the agent: every file it edits opens in the code window, the view moves to
           -- the change and the changed lines light up (lua/config/agent_live.lua).
           on_file_edit = function(data) M.edited[data.filepath] = true end,
-          on_prompt_submit = function() M.edited = {} M.attached = {} M.sent_at = os.time() end,
+          on_prompt_submit = function()
+            M.edited = {} M.attached = {} M.sent_at = os.time()
+            pcall(require("config.agent_live").task_begin)
+          end,
           before_first_prompt = function() return M.first_prompt_context() end,
           on_create_session_response = function() vim.schedule(function() require("config.agent_threads").refresh() end) end,
           on_response_complete = function()
             vim.schedule(function() require("config.agent_threads").refresh() end)
             for _, path in ipairs(changed_since(M.sent_at or os.time())) do
-              if not M.edited[path] then
-                M.edited[path] = true
-                if M.follow then pcall(require("config.agent_live").show, path) end
-              end
+              M.edited[path] = true -- listed below; not opened one by one (that flipped through every file)
             end
+            pcall(require("config.agent_live").task_end)
             local files = vim.tbl_keys(M.edited)
             if #files < 2 then return end
             table.sort(files)
-            local names = vim.tbl_map(function(f) return "  " .. vim.fn.fnamemodify(f, ":~:.") end, files)
+            local shown = vim.list_slice(files, 1, 12)
+            local names = vim.tbl_map(function(f) return "  " .. vim.fn.fnamemodify(f, ":~:.") end, shown)
+            if #files > #shown then names[#names + 1] = ("  … and %d more"):format(#files - #shown) end
             -- the list also goes to the quickfix list: ]q and [q step through the changed files
             vim.fn.setqflist({}, "r", { title = "Agent changed", items = vim.tbl_map(function(f) return { filename = f, lnum = 1, text = "changed by the agent" } end, files) })
             vim.notify(#files .. " files changed:\n" .. table.concat(names, "\n") .. "\nReview (󰊢) shows them all · ]q / [q step through", vim.log.levels.INFO, { title = "Agent finished" })
