@@ -46,3 +46,19 @@ watch:start(1000, 1000, vim.schedule_wrap(function()
     end
   end
 end))
+
+-- When Claude proposes an edit, say how to answer it and paint the change clearly.
+vim.api.nvim_create_autocmd("User", {
+  pattern = "ClaudeCodeDiffOpened",
+  callback = function()
+    vim.notify(",a  accept      ,d  discard", vim.log.levels.INFO, { title = "Claude proposes an edit" })
+  end,
+})
+vim.api.nvim_create_autocmd("ColorScheme", {
+  callback = function()
+    vim.api.nvim_set_hl(0, "ClaudeCodeInlineDiffAdd", { bg = "#12332f" })
+    vim.api.nvim_set_hl(0, "ClaudeCodeInlineDiffDelete", { bg = "#3a1530" })
+    vim.api.nvim_set_hl(0, "ClaudeCodeInlineDiffAddSign", { fg = "#7cf29a", bold = true })
+    vim.api.nvim_set_hl(0, "ClaudeCodeInlineDiffDeleteSign", { fg = "#ff5d73", bold = true })
+  end,
+})

@@ -1,10 +1,11 @@
 vim.keymap.del("n", "<c-/>")
 vim.keymap.del("t", "<c-/>")
 
-vim.keymap.set("n", "<c-`>", function()
-  Snacks.terminal(nil, { cwd = LazyVim.root() })
-end, { desc = "Terminal (Root Dir)" })
-vim.keymap.set("t", "<C-`>", "<cmd>close<cr>", { desc = "Hide Terminal" })
+-- Ctrl+`  the bottom panel, like VS Code: your terminal on the left, Claude on the right.
+-- One press opens both, another hides both (they keep running). See lua/config/panel.lua.
+vim.keymap.set({ "n", "i", "x", "t" }, "<c-`>", function()
+  require("config.panel").toggle()
+end, { desc = "Bottom panel: terminal + Claude" })
 
 -- Cursor: `workbench.action.navigateLeft` (used by vscode-neovim for <C-w>h) still
 -- expects workbench.parts.activitybar; Cursor exposes unifiedsidebar instead.
