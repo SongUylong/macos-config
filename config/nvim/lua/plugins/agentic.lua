@@ -52,13 +52,14 @@ local press = {
 }
 
 function _G.LumenAgentClick(id)
-  local what = ({ "mode", "effort", "model", "options", "agent", "send", "chats", "new", "hide", "follow" })[id]
+  local what = ({ "mode", "effort", "model", "options", "agent", "send", "chats", "new", "hide", "follow", "stop" })[id]
   if what == "chats" then return require("config.agent_threads").toggle() end
   if what == "follow" then
     M.follow = not M.follow
     vim.notify(M.follow and "Following the agent: files it touches open in the editor" or "Follow is off", vim.log.levels.INFO, { title = "Agent" })
     return vim.cmd("redrawstatus!")
   end
+  if what == "stop" then return M.stop() end
   local win = vim.fn.getmousepos().winid
   if win ~= 0 and vim.api.nvim_win_is_valid(win) then pcall(vim.api.nvim_set_current_win, win) end
   vim.cmd("stopinsert")
@@ -68,6 +69,22 @@ function _G.LumenAgentClick(id)
     local keys = vim.api.nvim_replace_termcodes(press[what], true, false, true)
     vim.api.nvim_feedkeys(keys, "m", false)
   end)
+end
+
+-- Is the agent working right now?
+function M.running()
+  local ok, reg = pcall(require, "agentic.session_registry")
+  local s = ok and reg.current and reg.current()
+  return (s and s.is_generating) and true or false
+end
+
+-- Stop the agent mid-task (the red Stop button, or ,S). The chat stays; just send a new message.
+function M.stop()
+  local was = M.running()
+  pcall(function() require("agentic").stop_generation() end)
+  pcall(require("config.agent_live").task_end)
+  vim.cmd("redrawstatus!")
+  vim.notify(was and "Agent stopped" or "The agent is not running", vim.log.levels.INFO, { title = "Agent" })
 end
 
 local function chip(id, label, hl)
@@ -104,7 +121,7 @@ function _G.LumenAgentBar(kind)
   if mode then right = right .. chip(1, mode .. " ▾") end
   if effort then right = right .. chip(2, effort .. " ▾") end
   if model then right = right .. chip(3, model .. " ▾") end
-  right = right .. chip(6, "➤", "LumenChipGo")
+  right = right .. (M.running() and chip(11, "■ Stop", "LumenChipStop") or chip(6, "➤", "LumenChipGo"))
   local win = vim.g.statusline_winid or vim.api.nvim_get_current_win()
   local room = vim.api.nvim_win_get_width(win) - vim.api.nvim_eval_statusline(right, { winid = win, use_winbar = true }).width - 3
   local hint = "Message " .. who .. " · @ file · / command"
@@ -123,6 +140,7 @@ M.edited = {}
 -- title turns it off and on. It never moves a window you are typing in.
 if M.follow == nil then M.follow = true end
 local calls = {} -- tool call id -> { kind, path }
+function M.reset_calls() calls = {} end
 local READS = { read = true, search = true, fetch = true, think = true }
 
 local function abs(path)
@@ -183,13 +201,13 @@ function M.on_tool(msg)
   local live = require("config.agent_live")
   local done = msg.status == "completed"
   if READS[call.kind or ""] then
-    if not call.shown then call.shown = true live.peek(path) end
+    -- if it was held back (you were typing, or an edit was just shown) the next update tries again
+    if not call.shown then call.shown = live.peek(path) end
   elseif done then
     M.edited[path] = true
     live.show(path)
   elseif not call.shown then
-    call.shown = true
-    live.peek(path) -- the agent has started on this file: bring it up before the edit lands
+    call.shown = live.peek(path) -- the agent has started on this file: bring it up before the edit lands
   end
 end
 
@@ -292,7 +310,9 @@ return {
           on_file_edit = function(data) M.edited[data.filepath] = true end,
           on_prompt_submit = function()
             M.edited = {} M.attached = {} M.seen = {} M.sent_at = os.time()
+            M.reset_calls()
             pcall(require("config.agent_live").task_begin)
+            vim.schedule(function() vim.cmd("redrawstatus!") end)
           end,
           before_first_prompt = function() return M.first_prompt_context() end,
           on_create_session_response = function() vim.schedule(function() require("config.agent_threads").refresh() end) end,
@@ -302,6 +322,7 @@ return {
               M.edited[path] = true -- listed below; not opened one by one (that flipped through every file)
             end
             pcall(require("config.agent_live").task_end)
+            vim.schedule(function() vim.cmd("redrawstatus!") end)
             local files = vim.tbl_keys(M.edited)
             if #files < 2 then return end
             table.sort(files)
@@ -336,7 +357,12 @@ return {
           SM["_lumen" .. name] = true
           SM[name] = function(self, msg, replaying, ...)
             local r = orig(self, msg, replaying, ...)
-            if not replaying then vim.schedule(function() pcall(M.on_tool, msg) end) end
+            if not replaying then
+              vim.schedule(function()
+                local ok, err = pcall(M.on_tool, msg)
+                if not ok then pcall(require("config.agent_live").note, "follow error: " .. tostring(err)) end
+              end)
+            end
             return r
           end
         end
@@ -359,6 +385,7 @@ return {
         set(0, "LumenChip", { bg = "#2d2257", fg = "#f4efff" })
         set(0, "LumenChipDim", { bg = "#21183f", fg = "#b9a6ff" })
         set(0, "LumenChipGo", { bg = "#ffc857", fg = "#0d0821", bold = true })
+        set(0, "LumenChipStop", { bg = "#ff5d73", fg = "#0d0821", bold = true })
         set(0, "AgenticDiffAdd", { bg = "#12332f" })
         set(0, "AgenticDiffDelete", { bg = "#3a1530" })
         set(0, "AgenticDiffAddWord", { bg = "#1f5c4a", bold = true })
@@ -391,7 +418,7 @@ return {
       end, desc = "Full Zed layout: threads | files | code | agent" },
       { ",l", function() require("agentic").select_session() end, desc = "List chats" },
       { ",R", function() require("agentic").restore_session() end, desc = "Restore an old chat" },
-      { ",S", function() require("agentic").stop_generation() end, desc = "Stop the agent" },
+      { ",S", function() M.stop() end, desc = "Stop the agent" },
       { ",D", function() require("agentic").add_buffer_diagnostics() end, desc = "Send this file's problems to the chat" },
       { ",w", function() vim.cmd("Neotree show left") M.toggle() end, desc = "Zed layout: files | code | agent" },
     },
