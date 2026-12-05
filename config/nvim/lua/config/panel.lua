@@ -3,13 +3,14 @@
 local M = {}
 local HEIGHT = 0.36
 
-local function shell()
-  return Snacks.terminal.get(nil, { cwd = LazyVim.root(), create = false })
-end
+-- The shell terminal is remembered once opened. (Looking it up by folder failed when the
+-- cursor was inside the panel: there the "project root" is a different folder, so the
+-- terminal was not found and Ctrl+` did not close it.)
+local term = nil
+local root = nil
 
 local function shell_open()
-  local t = shell()
-  return t ~= nil and t:win_valid()
+  return term ~= nil and term:buf_valid() and term:win_valid()
 end
 
 local function claude_open()
@@ -21,7 +22,12 @@ end
 
 function M.open()
   if not shell_open() then
-    Snacks.terminal.toggle(nil, { cwd = LazyVim.root(), win = { position = "bottom", height = HEIGHT, stack = true } })
+    if term ~= nil and term:buf_valid() then
+      term:show()
+    else
+      root = root or LazyVim.root()
+      term = Snacks.terminal.open(nil, { cwd = root, win = { position = "bottom", height = HEIGHT, stack = true } })
+    end
   end
   vim.schedule(function()
     if not claude_open() then
@@ -40,10 +46,17 @@ function M.open()
 end
 
 function M.close()
-  if claude_open() then require("claudecode.terminal").close() end
-  local t = shell()
-  if t and t:win_valid() then t:hide() end
   vim.cmd("stopinsert")
+  if claude_open() then pcall(function() require("claudecode.terminal").close() end) end
+  if shell_open() then pcall(function() term:hide() end) end
+  -- anything left at the bottom that is still a terminal (a stray one) is hidden too
+  for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+    local buf = vim.api.nvim_win_get_buf(win)
+    local sw = vim.w[win].snacks_win
+    if vim.bo[buf].buftype == "terminal" and sw and sw.position == "bottom" and #vim.api.nvim_tabpage_list_wins(0) > 1 then
+      pcall(vim.api.nvim_win_hide, win)
+    end
+  end
 end
 
 function M.toggle()

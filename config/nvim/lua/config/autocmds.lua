@@ -34,10 +34,10 @@ vim.api.nvim_create_autocmd("FileChangedShellPost", {
     vim.notify("updated: " .. vim.fn.fnamemodify(ev.file, ":~:."), vim.log.levels.INFO, { title = "Agent edit" })
   end,
 })
--- While an agent panel (any terminal) is open, look for changes once a second so edits
+-- While an agent panel (any terminal) is open, look for changes twice a second so edits
 -- appear as they are written. With no terminal open the timer does nothing.
 local watch = vim.uv.new_timer()
-watch:start(1000, 1000, vim.schedule_wrap(function()
+watch:start(500, 500, vim.schedule_wrap(function()
   if vim.fn.mode() == "c" or vim.fn.getcmdwintype() ~= "" then return end
   for _, b in ipairs(vim.api.nvim_list_bufs()) do
     if vim.bo[b].buftype == "terminal" and vim.api.nvim_buf_is_loaded(b) then
@@ -51,7 +51,7 @@ end))
 vim.api.nvim_create_autocmd("User", {
   pattern = "ClaudeCodeDiffOpened",
   callback = function()
-    vim.notify(",a  accept      ,d  discard", vim.log.levels.INFO, { title = "Claude proposes an edit" })
+    vim.notify("Click  ✓ Accept  or  ✗ Discard  above the file", vim.log.levels.INFO, { title = "Claude proposes an edit" })
   end,
 })
 vim.api.nvim_create_autocmd("ColorScheme", {
@@ -62,3 +62,6 @@ vim.api.nvim_create_autocmd("ColorScheme", {
     vim.api.nvim_set_hl(0, "ClaudeCodeInlineDiffDeleteSign", { fg = "#ff5d73", bold = true })
   end,
 })
+
+-- Clickable toolbar above code windows (Panel, Claude, Codex, Accept, Discard, ...)
+require("config.toolbar").setup()
