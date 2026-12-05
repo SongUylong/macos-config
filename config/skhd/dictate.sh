@@ -18,7 +18,7 @@ fi
 
 # Speed: the model (570 MB) stays loaded in a local whisper-server instead of being read from
 # disk for every clip. It starts when recording starts, so it is warm by the time you stop,
-# and it exits by itself after 10 minutes without dictation.
+# and it exits by itself after 5 minutes without dictation.
 PORT=8177; SRV="$DIR/server.pid"; USED="$DIR/server.used"
 LANG_="${DICTATE_LANG:-en}"     # fixed language: auto-detect guesses wrong on short clips
 # Words whisper should expect: steers spelling of names and keeps punctuation and capitals.
@@ -30,10 +30,10 @@ start_server() {
   [ -f "$MODEL" ] && command -v whisper-server >/dev/null || return 1
   nohup whisper-server -m "$MODEL" --host 127.0.0.1 --port $PORT -l "$LANG_" -nt -sns >/dev/null 2>&1 &
   echo $! > "$SRV"
-  # stop it after 10 idle minutes (one check a minute)
+  # stop it after 5 idle minutes (one check a minute)
   ( srv=$!; while kill -0 $srv 2>/dev/null; do
       sleep 60
-      [ $(( $(date +%s) - $(stat -f %m "$USED" 2>/dev/null || echo 0) )) -ge 600 ] && kill $srv 2>/dev/null
+      [ $(( $(date +%s) - $(stat -f %m "$USED" 2>/dev/null || echo 0) )) -ge 300 ] && kill $srv 2>/dev/null
     done ) >/dev/null 2>&1 &
   disown -a 2>/dev/null
 }

@@ -39,6 +39,7 @@ final class WallpaperController {
     private var locked = false
     private var evalWork: DispatchWorkItem?
     private var yabaiToken: Int32 = NOTIFY_TOKEN_INVALID
+    private var powerToken: Int32 = 0
     private var defaultsObserver: NSObjectProtocol?
     private var enabled: Bool { UserDefaults.standard.bool(forKey: "showWallpaper") }
     private var wasEnabled = true
@@ -67,6 +68,9 @@ final class WallpaperController {
         }
         // yabairc already pings NotchDock on window events (created, moved, resized, closed...).
         notify_register_dispatch("com.eric.notchdock.yabai", &yabaiToken, .main) { [weak self] _ in self?.evaluateSoon() }
+        // plugging in / unplugging and Low Power Mode change the frame rate rules
+        notify_register_dispatch("com.apple.system.powersources.source", &powerToken, .main) { [weak self] _ in self?.evaluateSoon() }
+        NotificationCenter.default.addObserver(forName: .NSProcessInfoPowerStateDidChange, object: nil, queue: .main) { [weak self] _ in self?.evaluateSoon() }
         // The Settings toggle writes "showWallpaper"; react without a timer.
         defaultsObserver = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
             guard let self, self.enabled != self.wasEnabled else { return }
@@ -146,7 +150,13 @@ final class WallpaperController {
                 Self.log("display \(s.displayID): covered=\(s.covered) mostly=\(s.mostlyCovered) dark=\(dark) visible=\(s.window.occlusionState.contains(.visible)) area=\(Int(area)) of \(Int(bounds.width * bounds.height)) windows=\(windows.count)")
             }
         }
-        if surfaces.contains(where: { !$0.covered }) { startTimer() } else { stopTimer() }
+        // Battery: every animated frame also makes the window server redraw whatever sits on top,
+        // so on battery the scene only moves while a real part of the desktop is open, and in
+        // Low Power Mode it is a still picture.
+        let saving = ProcessInfo.processInfo.isLowPowerModeEnabled
+        let battery = Self.onBattery()
+        let animate = surfaces.contains { !$0.covered && !(battery && $0.mostlyCovered) } && !saving
+        if animate { startTimer() } else { stopTimer() }   // startTimer re-checks the rate
     }
 
     /// State changes go to ~/.cache/notchdock/wallpaper.log (same folder as the Wi-Fi debug log).
@@ -185,7 +195,7 @@ final class WallpaperController {
 
     private func startTimer() {
         let open = surfaces.contains { !$0.covered && !$0.mostlyCovered }
-        let fps = !open ? 8 : Self.onBattery() ? Self.frameRate / 2 : Self.frameRate
+        let fps = !open ? 8 : Self.onBattery() ? 8 : Self.frameRate
         if timer != nil, fps == timerFPS { return }
         stopTimer()
         timerFPS = fps
