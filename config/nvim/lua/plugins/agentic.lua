@@ -131,6 +131,44 @@ local function abs(path)
   return vim.fn.filereadable(path) == 1 and path or nil
 end
 
+-- Files changed by shell commands never show up as an edit. When the agent finishes, ask git
+-- what changed since the message was sent and treat those the same way.
+local function changed_since(t0)
+  local out = vim.fn.systemlist({ "git", "status", "--porcelain", "-uall" })
+  if vim.v.shell_error ~= 0 then return {} end
+  local root = vim.fn.systemlist({ "git", "rev-parse", "--show-toplevel" })[1] or vim.fn.getcwd()
+  local files = {}
+  for _, line in ipairs(out) do
+    local rel = line:sub(4):gsub("^.* %-> ", ""):gsub('^"(.*)"$', "%1")
+    local path = root .. "/" .. rel
+    local st = vim.uv.fs_stat(path)
+    if st and st.type == "file" and st.mtime.sec >= t0 then files[#files + 1] = path end
+  end
+  return files
+end
+
+-- A shell command just finished. If it wrote files (a script, sed, a formatter), show the
+-- most recently changed ones the same way as a normal edit.
+M.seen = M.seen or {}
+function M.after_shell()
+  local since = (M.sent_at or os.time()) - 1
+  local fresh = {}
+  for _, path in ipairs(changed_since(since)) do
+    local st = vim.uv.fs_stat(path)
+    local stamp = st and (st.mtime.sec .. "." .. st.mtime.nsec .. ":" .. st.size) or ""
+    if M.seen[path] ~= stamp then
+      M.seen[path] = stamp
+      M.edited[path] = true
+      fresh[#fresh + 1] = { path = path, at = st and (st.mtime.sec + st.mtime.nsec / 1e9) or 0 }
+    end
+  end
+  if #fresh == 0 then return end
+  table.sort(fresh, function(a, b) return a.at < b.at end)
+  -- reload everything that is open (their marks update), then put the newest one on screen
+  vim.cmd("silent! checktime")
+  require("config.agent_live").show(fresh[#fresh].path)
+end
+
 function M.on_tool(msg)
   if not M.follow or type(msg) ~= "table" then return end
   local id = msg.tool_call_id or msg.toolCallId
@@ -138,6 +176,7 @@ function M.on_tool(msg)
   call.kind = msg.kind or call.kind
   call.path = msg.file_path or call.path
   if id then calls[id] = call end
+  if call.kind == "execute" and msg.status == "completed" then return M.after_shell() end
   local path = abs(call.path)
   if not path then return end
   if msg.status == "failed" then return end
@@ -154,21 +193,6 @@ function M.on_tool(msg)
   end
 end
 
--- Files changed by shell commands never show up as an edit. When the agent finishes, ask git
--- what changed since the message was sent and treat those the same way.
-local function changed_since(t0)
-  local out = vim.fn.systemlist({ "git", "status", "--porcelain", "-uall" })
-  if vim.v.shell_error ~= 0 then return {} end
-  local root = vim.fn.systemlist({ "git", "rev-parse", "--show-toplevel" })[1] or vim.fn.getcwd()
-  local files = {}
-  for _, line in ipairs(out) do
-    local rel = line:sub(4):gsub("^.* %-> ", ""):gsub('^"(.*)"$', "%1")
-    local path = root .. "/" .. rel
-    local st = vim.uv.fs_stat(path)
-    if st and st.type == "file" and st.mtime.sec >= t0 then files[#files + 1] = path end
-  end
-  return files
-end
 
 -- The agent should know what you are looking at, as in Zed:
 --   * the file in the code window is attached to the message you are about to write
@@ -210,7 +234,17 @@ function M.first_prompt_context()
   end
   if #others > 0 then lines[#lines + 1] = "Other files open in tabs: " .. table.concat(others, ", ") .. "." end
   if #lines > 0 then lines[#lines + 1] = 'When the user says "this file" or "the current file", they mean the file attached to their message, or the one the editor is showing.' end
-  return #lines > 0 and table.concat(lines, "\n") or nil
+  -- The editor follows the agent through its file tools, so ask it to use them.
+  vim.list_extend(lines, {
+    "",
+    "You are running inside the user's Neovim. The editor follows your work live: each file you read or edit with your file tools opens in their code window, with your changes marked line by line. Work so they can watch:",
+    "- Read files with your Read tool (and search with Grep/Glob), not with shell commands such as cat, sed -n, head, tail or grep.",
+    "- Change files only with your Edit and Write tools. Do not edit or create files from the shell: no sed -i, no python/perl/node scripts or heredocs that write files, no echo/cat redirection into files.",
+    "- Make one focused edit per tool call, a file at a time, rather than one script that rewrites many files.",
+    "- Keep the shell for running things: tests, builds, linters, formatters, git, installs.",
+    "- Only if a change truly cannot be done with the file tools (a bulk rename across dozens of files, generated code), use the shell and say which files you changed.",
+  })
+  return table.concat(lines, "\n")
 end
 
 function M.track()
@@ -257,7 +291,7 @@ return {
           -- the change and the changed lines light up (lua/config/agent_live.lua).
           on_file_edit = function(data) M.edited[data.filepath] = true end,
           on_prompt_submit = function()
-            M.edited = {} M.attached = {} M.sent_at = os.time()
+            M.edited = {} M.attached = {} M.seen = {} M.sent_at = os.time()
             pcall(require("config.agent_live").task_begin)
           end,
           before_first_prompt = function() return M.first_prompt_context() end,
