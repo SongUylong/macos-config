@@ -1,5 +1,6 @@
--- The tab line: most recently viewed or changed file first (leftmost), and the file you are
--- in drawn as a solid gold tab so it is easy to find.
+-- The tab line: files stay in the order they were opened, left to right, and the file you are
+-- in is drawn as a solid gold tab so it is easy to find.
+--   [b / ]b  previous / next tab        [B / ]B  move this tab left / right
 local used = {} -- buffer -> when it was last viewed or changed
 local tick = 0
 
@@ -27,11 +28,15 @@ return {
     end,
     opts = function(_, opts)
       opts.options = opts.options or {}
-      opts.options.sort_by = function(a, b)
-        local ua, ub = used[a.id] or 0, used[b.id] or 0
-        if ua ~= ub then return ua > ub end
-        return a.id > b.id
-      end
+      -- Fixed order, left to right in the order files were opened: a new file is added on the
+      -- right and tabs never jump around. (Sorting by most recent moved a tab each time it was
+      -- clicked.) To go back to recent-first, use the commented function instead.
+      opts.options.sort_by = "id"
+      -- opts.options.sort_by = function(a, b)
+      --   local ua, ub = used[a.id] or 0, used[b.id] or 0
+      --   if ua ~= ub then return ua > ub end
+      --   return a.id > b.id
+      -- end
       opts.options.indicator = { style = "none" }
       opts.options.separator_style = { "", "" }
       opts.options.show_buffer_close_icons = true
