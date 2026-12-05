@@ -5,8 +5,18 @@
 # the terminal app would kill every other terminal session too.
 export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:$PATH"
 read -r pid app < <(yabai -m query --windows --window 2>/dev/null | jq -r '"\(.pid) \(.app)"')
-[ -z "$pid" ] || [ "$pid" = null ] && exit 0
+if [ -z "$pid" ] || [ "$pid" = null ]; then
+  # yabai does not see this window (Finder windows, some panels): ask macOS for the front app.
+  asn=$(lsappinfo front)
+  pid=$(lsappinfo info -only pid "$asn" | grep -o '[0-9]*$')
+  app=$(lsappinfo info -only name "$asn" | sed 's/.*="\(.*\)"/\1/')
+  [ -z "$pid" ] && exit 0
+  nowin=1
+fi
 case "$app" in
-  kitty|Ghostty|WezTerm|wezterm-gui|Terminal|iTerm2|Finder) yabai -m window --close; exit 0 ;;
+  kitty|Ghostty|WezTerm|wezterm-gui|Terminal|iTerm2|Finder)
+    # close just the window; Cmd+W when yabai cannot do it itself
+    if [ -n "$nowin" ]; then skhd -k "cmd - w"; else yabai -m window --close || skhd -k "cmd - w"; fi
+    exit 0 ;;
 esac
 osascript -l JavaScript -e "ObjC.import('AppKit'); \$.NSRunningApplication.runningApplicationWithProcessIdentifier($pid).terminate" >/dev/null 2>&1
