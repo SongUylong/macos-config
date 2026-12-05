@@ -9,14 +9,9 @@ import notify
 /// (WallpaperShader.swift). One game pixel per fragment into a small drawable (screen / 5),
 /// stretched with nearest-neighbour sampling, so the GPU shades very few pixels.
 ///
-/// Battery first: it animates (24 fps, 12 on battery) only while a meaningful part of the desktop
-/// shows. Windows covering >= 85% of a screen, a full-screen window, display sleep or the lock
-/// screen pause that screen on its last frame. Coverage is re-checked on events (space change,
-/// app activate/launch/quit, yabai's window ping), never by polling.
+/// Visible desktops animate at 30 fps on AC and 24 fps on battery.
 final class WallpaperController {
-    static let pixelSize: CGFloat = 5          // screen points per game pixel (QML PixelSize)
-    static let frameRate: Double = 24          // QML FrameRate; halved on battery
-    static let coveredFraction: CGFloat = 0.85
+    static let pixelSize: CGFloat = 5
     private static let level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopWindow)) + 1)
 
     private final class Surface {
@@ -24,8 +19,7 @@ final class WallpaperController {
         let layer: CAMetalLayer
         let displayID: CGDirectDisplayID
         var covered = false
-        var mostlyCovered = false
-        var coverage: CGFloat = 0
+        var hideWork: DispatchWorkItem?
         var drawn = false
         init(window: NSWindow, layer: CAMetalLayer, displayID: CGDirectDisplayID) {
             self.window = window; self.layer = layer; self.displayID = displayID
@@ -38,8 +32,6 @@ final class WallpaperController {
     private var timerFPS: Double = 0
     private var asleep = false
     private var locked = false
-    private var evalWork: DispatchWorkItem?
-    private var yabaiToken: Int32 = NOTIFY_TOKEN_INVALID
     private var powerToken: Int32 = 0
     private var defaultsObserver: NSObjectProtocol?
     private var enabled: Bool { UserDefaults.standard.bool(forKey: "showWallpaper") }
@@ -49,29 +41,22 @@ final class WallpaperController {
         UserDefaults.standard.register(defaults: ["showWallpaper": true])
         wasEnabled = enabled
         let ws = NSWorkspace.shared.notificationCenter
-        for n in [NSWorkspace.activeSpaceDidChangeNotification, NSWorkspace.didActivateApplicationNotification,
-                  NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification,
-                  NSWorkspace.didHideApplicationNotification, NSWorkspace.didUnhideApplicationNotification] {
-            ws.addObserver(forName: n, object: nil, queue: .main) { [weak self] _ in self?.evaluateSoon() }
-        }
         for (n, sleep) in [(NSWorkspace.screensDidSleepNotification, true), (NSWorkspace.willSleepNotification, true),
                            (NSWorkspace.sessionDidResignActiveNotification, true),
                            (NSWorkspace.screensDidWakeNotification, false), (NSWorkspace.didWakeNotification, false),
                            (NSWorkspace.sessionDidBecomeActiveNotification, false)] {
-            ws.addObserver(forName: n, object: nil, queue: .main) { [weak self] _ in self?.asleep = sleep; self?.evaluateSoon() }
+            ws.addObserver(forName: n, object: nil, queue: .main) { [weak self] _ in self?.asleep = sleep; self?.evaluate() }
         }
         let dnc = DistributedNotificationCenter.default()
-        dnc.addObserver(forName: .init("com.apple.screenIsLocked"), object: nil, queue: .main) { [weak self] _ in self?.locked = true; self?.evaluateSoon() }
-        dnc.addObserver(forName: .init("com.apple.screenIsUnlocked"), object: nil, queue: .main) { [weak self] _ in self?.locked = false; self?.evaluateSoon() }
+        dnc.addObserver(forName: .init("com.apple.screenIsLocked"), object: nil, queue: .main) { [weak self] _ in self?.locked = true; self?.evaluate() }
+        dnc.addObserver(forName: .init("com.apple.screenIsUnlocked"), object: nil, queue: .main) { [weak self] _ in self?.locked = false; self?.evaluate() }
         NotificationCenter.default.addObserver(forName: NSWindow.didChangeOcclusionStateNotification, object: nil, queue: .main) { [weak self] n in
             guard let self, let w = n.object as? NSWindow, self.surfaces.contains(where: { $0.window === w }) else { return }
-            self.evaluateSoon()
+            self.evaluate()
         }
-        // yabairc already pings NotchDock on window events (created, moved, resized, closed...).
-        notify_register_dispatch("com.eric.notchdock.yabai", &yabaiToken, .main) { [weak self] _ in self?.evaluateSoon() }
         // plugging in / unplugging and Low Power Mode change the frame rate rules
-        notify_register_dispatch("com.apple.system.powersources.source", &powerToken, .main) { [weak self] _ in self?.evaluateSoon() }
-        NotificationCenter.default.addObserver(forName: .NSProcessInfoPowerStateDidChange, object: nil, queue: .main) { [weak self] _ in self?.evaluateSoon() }
+        notify_register_dispatch("com.apple.system.powersources.source", &powerToken, .main) { [weak self] _ in self?.evaluate() }
+        NotificationCenter.default.addObserver(forName: .NSProcessInfoPowerStateDidChange, object: nil, queue: .main) { [weak self] _ in self?.evaluate() }
         // The Settings toggle writes "showWallpaper"; react without a timer.
         defaultsObserver = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
             guard let self, self.enabled != self.wasEnabled else { return }
@@ -84,7 +69,10 @@ final class WallpaperController {
     /// (Re)create one desktop-level window per screen. Call when the screen layout changes.
     func reposition() {
         stopTimer()
-        surfaces.forEach { $0.window.orderOut(nil) }
+        for surface in surfaces {
+            surface.hideWork?.cancel()
+            surface.window.orderOut(nil)
+        }
         surfaces = []
         guard enabled, let renderer else { return }
         for screen in NSScreen.screens {
@@ -122,69 +110,29 @@ final class WallpaperController {
 
     // MARK: visibility
 
-    private func evaluateSoon() {
-        evalWork?.cancel()
-        let w = DispatchWorkItem { [weak self] in self?.evaluate() }
-        evalWork = w
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: w)   // let a burst of window events settle
-    }
-
-    /// Decide per screen whether the wallpaper shows, then run or stop the frame timer.
     private func evaluate() {
-        guard !surfaces.isEmpty else { stopTimer(); return }
         let dark = asleep || locked
-        let windows = dark ? [] : Self.windowRects()
-        for s in surfaces {
-            let was = s.covered
-            let bounds = CGDisplayBounds(s.displayID)
-            var area: CGFloat = 0
-            for r in windows {
-                let i = r.intersection(bounds)
-                if !i.isNull { area += i.width * i.height }
+        for surface in surfaces {
+            if dark || surface.window.occlusionState.contains(.visible) {
+                surface.hideWork?.cancel()
+                surface.hideWork = nil
+                let resumed = surface.covered && !dark
+                surface.covered = dark
+                if resumed { draw(surface) }
+            } else if !surface.covered && surface.hideWork == nil {
+                // macOS can briefly mark the desktop hidden during a window switch.
+                let work = DispatchWorkItem { [weak self, weak surface] in
+                    guard let self, let surface else { return }
+                    surface.hideWork = nil
+                    surface.covered = !surface.window.occlusionState.contains(.visible)
+                    self.updateTimer()
+                }
+                surface.hideWork = work
+                DispatchQueue.main.asyncAfter(deadline: .now() + 3, execute: work)
             }
-            // Hidden (asleep, locked, occluded): stop. Mostly covered by windows: keep moving slowly,
-            // because translucent terminals and the gaps between tiles still show the scene.
-            s.covered = dark || !s.window.occlusionState.contains(.visible)
-            s.mostlyCovered = area >= Self.coveredFraction * bounds.width * bounds.height
-            s.coverage = area / max(1, bounds.width * bounds.height)
-            if (was && !s.covered) || !s.drawn { draw(s) }   // one fresh frame when it comes back into view
-            if was != s.covered || ProcessInfo.processInfo.environment["WALL_DEBUG"] != nil {
-                Self.log("display \(s.displayID): covered=\(s.covered) mostly=\(s.mostlyCovered) dark=\(dark) visible=\(s.window.occlusionState.contains(.visible)) area=\(Int(area)) of \(Int(bounds.width * bounds.height)) windows=\(windows.count)")
-            }
+            if !dark && !surface.drawn { draw(surface) }
         }
-        // Battery: every animated frame also makes the window server redraw whatever sits on top,
-        // so on battery the scene only moves while a real part of the desktop is open, and in
-        // Low Power Mode it is a still picture.
-        let saving = ProcessInfo.processInfo.isLowPowerModeEnabled
-        let battery = Self.onBattery()
-        let animate = surfaces.contains { !$0.covered && !(battery && $0.mostlyCovered) } && !saving
-        if animate { startTimer() } else { stopTimer() }   // startTimer re-checks the rate
-    }
-
-    /// State changes go to ~/.cache/notchdock/wallpaper.log (same folder as the Wi-Fi debug log).
-    static func log(_ msg: String) {
-        let url = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".cache/notchdock/wallpaper.log")
-        let line = "\(Date()) \(msg)\n"
-        if let h = try? FileHandle(forWritingTo: url) { h.seekToEndOfFile(); h.write(line.data(using: .utf8)!); try? h.close() }
-        else { try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true); try? line.write(to: url, atomically: true, encoding: .utf8) }
-    }
-
-    /// On-screen normal windows (layer 0) of other apps, in global top-left coordinates.
-    private static func windowRects() -> [CGRect] {
-        guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else { return [] }
-        let me = getpid()
-        var out: [CGRect] = []
-        for w in list {
-            guard (w[kCGWindowLayer as String] as? Int) == 0,
-                  (w[kCGWindowOwnerPID as String] as? pid_t) != me,
-                  (w[kCGWindowAlpha as String] as? Double ?? 1) > 0.05,
-                  (w[kCGWindowOwnerName as String] as? String) != "Edges",   // outline overlays doubled every window's area
-                  let b = w[kCGWindowBounds as String] as? [String: Any],
-                  let r = CGRect(dictionaryRepresentation: b as CFDictionary),
-                  r.width > 60, r.height > 60 else { continue }
-            out.append(r)
-        }
-        return out
+        updateTimer()
     }
 
     private static func onBattery() -> Bool {
@@ -195,16 +143,15 @@ final class WallpaperController {
 
     // MARK: frames
 
-    private func startTimer() {
-        let open = surfaces.contains { !$0.covered && !$0.mostlyCovered }
-        // Only the gaps between windows show (95%+ covered): 4 frames a second is plenty there.
-        let slivers = !open && surfaces.allSatisfy { $0.covered || $0.coverage >= 0.95 }
-        let fps: Double = slivers ? 4 : !open ? 8 : Self.onBattery() ? 8 : Self.frameRate
+    private func updateTimer() {
+        guard !ProcessInfo.processInfo.isLowPowerModeEnabled,
+              surfaces.contains(where: { !$0.covered }) else { stopTimer(); return }
+        let fps: Double = Self.onBattery() ? 24 : 30
         if timer != nil, fps == timerFPS { return }
         stopTimer()
         timerFPS = fps
         let t = Timer(timeInterval: 1 / fps, repeats: true) { [weak self] _ in self?.tick() }
-        t.tolerance = 0.2 / fps
+        t.tolerance = 0.05 / fps   // tight, so frames are evenly spaced (loose timing looked like stutter)
         RunLoop.main.add(t, forMode: .common)
         timer = t
     }

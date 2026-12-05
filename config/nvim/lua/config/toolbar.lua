@@ -1,12 +1,6 @@
--- A clickable toolbar above every code window, so the agent workshop works with the mouse:
---
---   [ Panel ] [ Claude ] [ Codex ] [ + File ]   [ < ] [ > ] [ Preview ] [ Undo ]   [ Review ]
---
--- and, while Claude is proposing an edit in that window:
---
---   [ ✓ Accept ]  [ ✗ Discard ]
---
--- Every button is the same action as a key in lua/plugins/ai.lua.
+-- A clickable toolbar above every code window:
+--   [ Agent ] [ Claude ] [ Codex ] [ Fix problems ]   [ < ] [ > ] [ Preview ] [ Undo ]   [ Review ]
+-- Agent shows / hides the chat panel (lua/plugins/agentic.lua); Claude and Codex start a new chat.
 local M = {}
 
 local function in_clicked_window(fn)
@@ -26,10 +20,13 @@ end
 
 -- id -> { label, highlight, action }
 local buttons = {
-  { "󰆍 Panel", "LumenBtn", function() require("config.panel").toggle() end },
-  { "󰚩 Claude", "LumenBtn", function() vim.cmd("ClaudeCode") end },
-  { "󱙺 Codex", "LumenBtn", function() require("sidekick.cli").toggle({ name = "codex", focus = true }) end },
-  { " File", "LumenBtn", function() vim.cmd("ClaudeCodeAdd %") vim.notify("Claude can now see this file", vim.log.levels.INFO) end },
+  { "✦ Agent", "LumenBtn", function() LumenAgent.toggle() end },
+  { "󰚩 Claude", "LumenBtn", function() LumenAgent.chat("claude-agent-acp") end },
+  { "󱙺 Codex", "LumenBtn", function() LumenAgent.chat("codex-acp") end },
+  { "󰁨 Fix problems", "LumenBtn", function()
+      if #vim.diagnostic.get(0) == 0 then return vim.notify("No problems in this file") end
+      if LumenAgent.ready("claude-agent-acp") then require("agentic").add_buffer_diagnostics() end
+    end },
   { "", "LumenBtnDim", gs("nav_hunk", "prev") },
   { "", "LumenBtnDim", gs("nav_hunk", "next") },
   { "󰈈 Preview", "LumenBtnDim", gs("preview_hunk_inline") },
@@ -47,9 +44,10 @@ function _G.LumenClick(id)
   if b then in_clicked_window(b[3])() end
 end
 
-local function btn(id)
+local function btn(id, icon_only)
   local b = buttons[id]
-  return ("%%#%s#%%%d@v:lua.LumenClick@ %s %%X%%#LumenBar# "):format(b[2], id, b[1])
+  local label = icon_only and (b[1]:match("^(%S+)%s") or b[1]) or b[1]
+  return ("%%#%s#%%%d@v:lua.LumenClick@ %s %%X%%#LumenBar# "):format(b[2], id, label)
 end
 
 function _G.LumenBar()
@@ -61,10 +59,14 @@ function _G.LumenBar()
     out[#out + 1] = btn(ACCEPT) .. btn(DISCARD) .. "%="
     return table.concat(out)
   end
-  for id = 1, 4 do out[#out + 1] = btn(id) end
-  out[#out + 1] = "%#LumenBar#  "
-  for id = 5, 8 do out[#out + 1] = btn(id) end
-  out[#out + 1] = "%=" .. btn(9)
+  -- With a chat open beside it the code window is narrow: keep every button, icons only.
+  local w = vim.api.nvim_win_get_width(win)
+  local compact = w < 96
+  if w < 44 then return btn(2, true) .. btn(3, true) .. "%=" .. btn(9, true) end
+  for _, id in ipairs({ 1, 2, 3, 4 }) do out[#out + 1] = btn(id, compact and id ~= 2 and id ~= 3) end
+  out[#out + 1] = "%#LumenBar# "
+  for id = 5, 8 do out[#out + 1] = btn(id, compact) end
+  out[#out + 1] = "%=" .. btn(9, compact)
   return table.concat(out)
 end
 
@@ -80,9 +82,10 @@ end
 
 local function wants_bar(win)
   if vim.api.nvim_win_get_config(win).relative ~= "" then return false end
+  if vim.wo[win].winfixbuf then return false end
   local buf = vim.api.nvim_win_get_buf(win)
   if vim.b[buf].claudecode_diff_tab_name or vim.b[buf].claudecode_inline_diff then return true end
-  return vim.bo[buf].buftype == "" and vim.bo[buf].filetype ~= "" and vim.api.nvim_buf_get_name(buf) ~= ""
+  return vim.bo[buf].buftype == "" and vim.bo[buf].filetype ~= "snacks_dashboard"
     and not vim.wo[win].diff
 end
 
@@ -98,6 +101,10 @@ function M.refresh()
 end
 
 function M.setup()
+  vim.api.nvim_create_user_command("Agent", function() require("config.agent_sidebar").open() end, {})
+  -- The Agents sidebar opens from its button (or :Agent). It used to open at every start,
+  -- which took a third of the screen and could end up holding a second copy of your file.
+  vim.schedule(M.refresh)
   vim.opt.mouse = "a"
   vim.opt.mousemoveevent = false
   paint()

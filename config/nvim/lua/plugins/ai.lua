@@ -1,15 +1,8 @@
--- The agent workshop: Claude Code and Codex inside Neovim, like the Copilot panel in VS Code.
---
--- EASY KEYS (no chords to remember: Ctrl+. is "the AI key", comma is "the AI menu")
---   Ctrl+`   bottom panel: terminal + Claude side by side (press again to hide both)
---   Ctrl+.   show / hide only Claude   (works from anywhere, also from inside the panel)
---   Ctrl+,   show / hide Codex
---   ,        wait a moment and a menu lists everything below
---   ,w  workshop layout (tree + code, panel below)    ,c  Claude     ,x  Codex
---   ,b  give Claude this file                     ,s  send selection / this line
---   ,a  accept Claude's edit    ,d  reject it     ,r  review all changes   ,q  close review
---   ,n  next change   ,p  previous change   ,h  preview this change   ,u  undo this change
--- The older Space-a… keys still work. Files an agent edits reload by themselves.
+-- Terminal agents (the older setup, kept as a fallback): Claude Code and Codex running as
+-- their own terminal programs inside Neovim. The main agent panel is lua/plugins/agentic.lua.
+--   Space a c  Claude terminal     Space a x  Codex terminal     Ctrl+`  shell + Claude terminal
+--   ,a / ,d  accept / reject an edit proposed by the Claude terminal
+--   ,r  review all changes   ,q  close review   ,n ,p  next / previous change   ,h preview   ,u undo
 local function claude_toggle() vim.cmd("ClaudeCode") end
 local function codex_toggle() require("sidekick.cli").toggle({ name = "codex", focus = true }) end
 
@@ -22,8 +15,8 @@ return {
       terminal = {
         provider = "snacks",
         auto_close = true,
-        -- bottom of the window, next to the shell terminal (Ctrl+` opens both)
-        snacks_win_opts = { position = "bottom", height = 0.36, stack = true },
+        -- Keep the editor visible to the left of the conversation.
+        snacks_win_opts = { position = "right", width = 0.42 },
       },
       diff_opts = {
         -- "unified": Claude's edit is drawn inside the file itself, removed lines in red and
@@ -36,12 +29,6 @@ return {
       track_selection = true,
     },
     keys = {
-      { "<C-.>", claude_toggle, mode = { "n", "i", "x", "t" }, desc = "Claude panel" },
-      { ",c", claude_toggle, desc = "Claude panel" },
-      { ",w", function() vim.cmd("Neotree show left") require("config.panel").open() end, desc = "Workshop layout" },
-      { ",b", "<cmd>ClaudeCodeAdd %<cr>", desc = "Give Claude this file" },
-      { ",s", "<cmd>ClaudeCodeSend<cr>", mode = "x", desc = "Send selection to Claude" },
-      { ",s", "V<cmd>ClaudeCodeSend<cr>", mode = "n", desc = "Send this line to Claude" },
       { ",a", "<cmd>ClaudeCodeDiffAccept<cr>", desc = "Accept Claude's edit" },
       { ",d", "<cmd>ClaudeCodeDiffDeny<cr>", desc = "Reject Claude's edit" },
       { ",r", "<cmd>DiffviewOpen<cr>", desc = "Review all changes" },
@@ -74,13 +61,24 @@ return {
   {
     -- Codex (and any other terminal agent) in the same kind of side panel
     "folke/sidekick.nvim",
-    opts = {
-      nes = { enabled = false }, -- next-edit suggestions need Copilot, which is off
-      cli = { mux = { enabled = false }, win = { layout = "right", split = { width = 70 } } },
-    },
+    opts = function(_, opts)
+      local config = {
+        nes = { enabled = false }, -- next-edit suggestions need Copilot, which is off
+        cli = {
+          mux = { enabled = false },
+          win = { layout = "right", split = { width = 0.42 } },
+          tools = {
+            codex = { cmd = { "codex", "--sandbox", "read-only", "--ask-for-approval", "on-request" } },
+            codex_auto = { cmd = { "codex", "--sandbox", "workspace-write", "--ask-for-approval", "never" } },
+            claude_review = { cmd = { "claude", "--permission-mode", "manual" } },
+            claude_auto = { cmd = { "claude", "--permission-mode", "auto" } },
+          },
+        },
+      }
+      require("config.agent_follow").configure(config.cli.tools)
+      return vim.tbl_deep_extend("force", opts, config)
+    end,
     keys = {
-      { "<C-,>", codex_toggle, mode = { "n", "i", "x", "t" }, desc = "Codex panel" },
-      { ",x", codex_toggle, desc = "Codex panel" },
       { "<leader>ax", codex_toggle, desc = "Codex panel" },
       { "<leader>aX", function() require("sidekick.cli").select() end, desc = "Choose an agent" },
       { "<leader>ap", function() require("sidekick.cli").prompt() end, mode = { "n", "x" }, desc = "Agent prompt menu" },

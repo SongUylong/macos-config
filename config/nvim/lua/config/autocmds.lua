@@ -31,7 +31,10 @@ vim.api.nvim_create_autocmd({ "FocusGained", "BufEnter", "CursorHold", "TermLeav
 vim.api.nvim_create_autocmd("FileChangedShellPost", {
   group = live,
   callback = function(ev)
-    vim.notify("updated: " .. vim.fn.fnamemodify(ev.file, ":~:."), vim.log.levels.INFO, { title = "Agent edit" })
+    -- a visible file shows its changed lines lit up (config/agent_live.lua); only say so for hidden ones
+    if #vim.fn.win_findbuf(ev.buf) == 0 then
+      vim.notify("updated: " .. vim.fn.fnamemodify(ev.file, ":~:."), vim.log.levels.INFO, { title = "Agent edit" })
+    end
   end,
 })
 -- While an agent panel (any terminal) is open, look for changes twice a second so edits
@@ -40,7 +43,7 @@ local watch = vim.uv.new_timer()
 watch:start(500, 500, vim.schedule_wrap(function()
   if vim.fn.mode() == "c" or vim.fn.getcmdwintype() ~= "" then return end
   for _, b in ipairs(vim.api.nvim_list_bufs()) do
-    if vim.bo[b].buftype == "terminal" and vim.api.nvim_buf_is_loaded(b) then
+    if (vim.bo[b].buftype == "terminal" or vim.bo[b].filetype == "AgenticChat") and vim.api.nvim_buf_is_loaded(b) then
       vim.cmd("silent! checktime")
       return
     end
@@ -65,3 +68,4 @@ vim.api.nvim_create_autocmd("ColorScheme", {
 
 -- Clickable toolbar above code windows (Panel, Claude, Codex, Accept, Discard, ...)
 require("config.toolbar").setup()
+require("config.agent_live").setup()
