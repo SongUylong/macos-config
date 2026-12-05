@@ -1,16 +1,12 @@
 return {
   "nvim-flutter/flutter-tools.nvim",
-  lazy = false,
-  dependencies = {
-    "nvim-lua/plenary.nvim",
-    "stevearc/dressing.nvim", -- optional for vim.ui.select
+  ft = "dart", -- only when a Dart file is opened (it used to load on every start)
+  dependencies = { "nvim-lua/plenary.nvim" },
+  opts = {},
+  keys = {
+    { "<leader>tf", "<cmd>FlutterRun<cr>", desc = "Flutter run" },
+    { "<leader>tF", "<cmd>FlutterDevices<cr>", desc = "Flutter devices" },
+    { "<leader>tr", "<cmd>FlutterReload<cr>", desc = "Flutter hot reload" },
+    { "<leader>tq", "<cmd>FlutterQuit<cr>", desc = "Flutter quit" },
   },
-  config = function()
-    require("flutter-tools").setup({
-      -- Your flutter-tools configuration options here
-    })
-    -- Load the Telescope flutter extension
-    require("telescope").load_extension("flutter")
-  end,
-  config = true,
 }

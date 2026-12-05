@@ -15,3 +15,34 @@ vim.api.nvim_create_autocmd({ "BufRead", "BufNewFile" }, {
     vim.bo.filetype = "conf"
   end,
 })
+
+-- Live view of agent edits: when Claude or Codex changes a file on disk, the open buffer
+-- reloads by itself (no "file changed" prompt) and a short note names the file.
+vim.opt.autoread = true
+local live = vim.api.nvim_create_augroup("lumen_live_reload", { clear = true })
+vim.api.nvim_create_autocmd({ "FocusGained", "BufEnter", "CursorHold", "TermLeave", "TermClose" }, {
+  group = live,
+  callback = function()
+    if vim.fn.mode() ~= "c" and vim.fn.getcmdwintype() == "" then
+      vim.cmd("silent! checktime")
+    end
+  end,
+})
+vim.api.nvim_create_autocmd("FileChangedShellPost", {
+  group = live,
+  callback = function(ev)
+    vim.notify("updated: " .. vim.fn.fnamemodify(ev.file, ":~:."), vim.log.levels.INFO, { title = "Agent edit" })
+  end,
+})
+-- While an agent panel (any terminal) is open, look for changes once a second so edits
+-- appear as they are written. With no terminal open the timer does nothing.
+local watch = vim.uv.new_timer()
+watch:start(1000, 1000, vim.schedule_wrap(function()
+  if vim.fn.mode() == "c" or vim.fn.getcmdwintype() ~= "" then return end
+  for _, b in ipairs(vim.api.nvim_list_bufs()) do
+    if vim.bo[b].buftype == "terminal" and vim.api.nvim_buf_is_loaded(b) then
+      vim.cmd("silent! checktime")
+      return
+    end
+  end
+end))

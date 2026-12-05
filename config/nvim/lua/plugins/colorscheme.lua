@@ -12,11 +12,6 @@ local lumen = {
 }
 
 return {
-  -- the other themes stay installed (:colorscheme gruvbox …) but no longer load at start-up
-  { "ellisonleao/gruvbox.nvim", lazy = true },
-  { "rebelot/kanagawa.nvim", lazy = true },
-  { "nyoom-engineering/oxocarbon.nvim", lazy = true },
-  { "datsfilipe/vesper.nvim", lazy = true },
   {
     "catppuccin/nvim",
     name = "catppuccin",
