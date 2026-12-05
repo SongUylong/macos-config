@@ -4,6 +4,7 @@
 --
 --   Ctrl+.   show / hide the agent panel         ,c  new Claude chat    ,x  new Codex chat
 --   ,w       Zed layout: files | code | agent    ,b  add this file      ,s  add selection
+--   ,t       Threads sidebar (all chats for this project)   ,W  threads | files | code | agent
 --   ,l       list chats   ,R  restore an old chat   ,S  stop the agent
 -- In the panel:  Enter sends (Ctrl+S while typing) · Shift+Tab changes mode (ask / auto / plan)
 --   \m model · \t effort · \s switch agent · 1-4 answer a permission question · q hides it
@@ -52,6 +53,7 @@ local press = {
 
 function _G.LumenAgentClick(id)
   local what = ({ "mode", "effort", "model", "options", "agent", "send", "chats", "new", "hide", "follow" })[id]
+  if what == "chats" then return require("config.agent_threads").toggle() end
   if what == "follow" then
     M.follow = not M.follow
     vim.notify(M.follow and "Following the agent: files it touches open in the editor" or "Follow is off", vim.log.levels.INFO, { title = "Agent" })
@@ -69,7 +71,7 @@ function _G.LumenAgentClick(id)
 end
 
 local function chip(id, label, hl)
-  return ("%%#%s#%%%d@v:lua.LumenAgentClick@ %s %%X%%#Normal# "):format(hl or "LumenChip", id, (label:gsub("%%", "%%%%")))
+  return ("%%#%s#%%%d@v:lua.LumenAgentClick@ %s %%X%%#LumenPanel# "):format(hl or "LumenChip", id, (label:gsub("%%", "%%%%")))
 end
 
 local function short(name)
@@ -85,7 +87,7 @@ local function spread(left, right)
   local win = vim.g.statusline_winid or vim.api.nvim_get_current_win()
   local function width(t) return vim.api.nvim_eval_statusline(t, { winid = win, use_winbar = true }).width end
   local pad = vim.api.nvim_win_get_width(win) - width(left) - width(right) - 2
-  return "%#Normal#" .. left .. "%#Normal#" .. string.rep(" ", math.max(1, pad)) .. right
+  return "%#LumenPanel#" .. left .. "%#LumenPanel#" .. string.rep(" ", math.max(1, pad)) .. right
 end
 
 function _G.LumenAgentBar(kind)
@@ -234,7 +236,16 @@ return {
           ["claude-agent-acp"] = { command = adapter("claude-agent-acp") or "claude-agent-acp" },
           ["codex-acp"] = { command = adapter("codex-acp") or "codex-acp" },
         },
-        windows = { position = "right", width = "40%", input = { height = 8 } },
+        windows = (function()
+          -- a solid panel colour, like Zed's side panels (the code window keeps the starry glass)
+          local panel = { winhighlight = "Normal:LumenPanel,NormalNC:LumenPanel,WinBar:LumenPanel,WinBarNC:LumenPanel,SignColumn:LumenPanel,EndOfBuffer:LumenPanel" }
+          return {
+            position = "right", width = "40%",
+            chat = { win_opts = panel }, input = { height = 8, win_opts = panel },
+            code = { win_opts = panel }, files = { win_opts = panel },
+            diagnostics = { win_opts = panel }, todos = { win_opts = panel },
+          }
+        end)(),
         headers = { chat = M.chat_header, input = M.input_header },
         -- @ files and / commands come through blink (the completion menu the rest of Neovim
         -- uses); the plugin's own popup was being covered by it.
@@ -246,7 +257,9 @@ return {
           on_file_edit = function(data) M.edited[data.filepath] = true end,
           on_prompt_submit = function() M.edited = {} M.attached = {} M.sent_at = os.time() end,
           before_first_prompt = function() return M.first_prompt_context() end,
+          on_create_session_response = function() vim.schedule(function() require("config.agent_threads").refresh() end) end,
           on_response_complete = function()
+            vim.schedule(function() require("config.agent_threads").refresh() end)
             for _, path in ipairs(changed_since(M.sent_at or os.time())) do
               if not M.edited[path] then
                 M.edited[path] = true
@@ -295,9 +308,16 @@ return {
       vim.api.nvim_create_autocmd("User", { pattern = "VeryLazy", once = true, callback = function() M.track() end })
       local function paint()
         local set = vim.api.nvim_set_hl
-        set(0, "AgenticTitle", { bg = "NONE", fg = "#ffc857", bold = true })
-        set(0, "LumenAgentTitle", { bg = "NONE", fg = "#f4efff", bold = true })
-        set(0, "LumenAgentDim", { bg = "NONE", fg = "#6b5aa8" })
+        set(0, "LumenPanel", { bg = "#140d2b", fg = "#f4efff" })
+        set(0, "AgenticTitle", { bg = "#140d2b", fg = "#ffc857", bold = true })
+        set(0, "AgenticCodeBlockFence", { fg = "#6b4fd8" })
+        set(0, "NeoTreeNormal", { bg = "#140d2b" })
+        set(0, "NeoTreeNormalNC", { bg = "#140d2b" })
+        set(0, "NeoTreeEndOfBuffer", { bg = "#140d2b", fg = "#140d2b" })
+        set(0, "NeoTreeWinSeparator", { bg = "#140d2b", fg = "#2d2257" })
+        set(0, "WinSeparator", { fg = "#2d2257" })
+        set(0, "LumenAgentTitle", { bg = "#140d2b", fg = "#f4efff", bold = true })
+        set(0, "LumenAgentDim", { bg = "#140d2b", fg = "#6b5aa8" })
         set(0, "LumenChip", { bg = "#2d2257", fg = "#f4efff" })
         set(0, "LumenChipDim", { bg = "#21183f", fg = "#b9a6ff" })
         set(0, "LumenChipGo", { bg = "#ffc857", fg = "#0d0821", bold = true })
@@ -322,6 +342,15 @@ return {
       { ",x", function() M.chat("codex-acp") end, desc = "New Codex chat" },
       { ",b", function() require("agentic").add_file() end, desc = "Add this file to the chat" },
       { ",s", function() require("agentic").add_selection_or_file_to_context() end, mode = { "n", "x" }, desc = "Add selection to the chat" },
+      { ",t", function() require("config.agent_threads").toggle() end, desc = "Threads sidebar" },
+      { ",W", function()
+        vim.cmd("Neotree show left")
+        vim.defer_fn(function()
+          require("config.agent_threads").close()
+          require("config.agent_threads").open() -- after the tree, so Threads is the leftmost column
+          if not vim.bo.filetype:match("^Agentic") then M.toggle() end
+        end, 150)
+      end, desc = "Full Zed layout: threads | files | code | agent" },
       { ",l", function() require("agentic").select_session() end, desc = "List chats" },
       { ",R", function() require("agentic").restore_session() end, desc = "Restore an old chat" },
       { ",S", function() require("agentic").stop_generation() end, desc = "Stop the agent" },
