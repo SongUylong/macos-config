@@ -1,11 +1,17 @@
 -- The agent workshop: Claude Code and Codex inside Neovim, like the Copilot panel in VS Code.
---   <leader>ac  Claude panel (right side)      <leader>ax  Codex panel
---   <leader>aw  workshop layout: file tree | code | Claude
---   <leader>ab  give Claude the current file   <leader>as  send the selection (visual mode)
---   <leader>aa  accept Claude's proposed edit  <leader>ad  reject it
---   <leader>gv  review every file changed since the last commit   <leader>gV  close the review
--- Files an agent edits reload by themselves (see config/autocmds.lua), and changed lines show
--- in the gutter: ]h / [h jump between changes, <leader>ghp previews one.
+--
+-- EASY KEYS (no chords to remember: Ctrl+. is "the AI key", comma is "the AI menu")
+--   Ctrl+.   show / hide Claude        (works from anywhere, also from inside the panel)
+--   Ctrl+,   show / hide Codex
+--   ,        wait a moment and a menu lists everything below
+--   ,w  workshop layout (tree | code | Claude)    ,c  Claude     ,x  Codex
+--   ,b  give Claude this file                     ,s  send selection / this line
+--   ,a  accept Claude's edit    ,d  reject it     ,r  review all changes   ,q  close review
+--   ,n  next change   ,p  previous change   ,h  preview this change   ,u  undo this change
+-- The older Space-a… keys still work. Files an agent edits reload by themselves.
+local function claude_toggle() vim.cmd("ClaudeCode") end
+local function codex_toggle() require("sidekick.cli").toggle({ name = "codex", focus = true }) end
+
 return {
   {
     "coder/claudecode.nvim",
@@ -27,6 +33,20 @@ return {
       track_selection = true,
     },
     keys = {
+      { "<C-.>", claude_toggle, mode = { "n", "i", "x", "t" }, desc = "Claude panel" },
+      { ",c", claude_toggle, desc = "Claude panel" },
+      { ",w", function() vim.cmd("Neotree show left") vim.cmd("ClaudeCode") end, desc = "Workshop layout" },
+      { ",b", "<cmd>ClaudeCodeAdd %<cr>", desc = "Give Claude this file" },
+      { ",s", "<cmd>ClaudeCodeSend<cr>", mode = "x", desc = "Send selection to Claude" },
+      { ",s", "V<cmd>ClaudeCodeSend<cr>", mode = "n", desc = "Send this line to Claude" },
+      { ",a", "<cmd>ClaudeCodeDiffAccept<cr>", desc = "Accept Claude's edit" },
+      { ",d", "<cmd>ClaudeCodeDiffDeny<cr>", desc = "Reject Claude's edit" },
+      { ",r", "<cmd>DiffviewOpen<cr>", desc = "Review all changes" },
+      { ",q", "<cmd>DiffviewClose<cr>", desc = "Close review" },
+      { ",n", function() require("gitsigns").nav_hunk("next") end, desc = "Next change" },
+      { ",p", function() require("gitsigns").nav_hunk("prev") end, desc = "Previous change" },
+      { ",h", function() require("gitsigns").preview_hunk_inline() end, desc = "Preview this change" },
+      { ",u", function() require("gitsigns").reset_hunk() end, desc = "Undo this change" },
       { "<leader>a", nil, desc = "AI" },
       { "<leader>ac", "<cmd>ClaudeCode<cr>", desc = "Claude panel" },
       { "<leader>af", "<cmd>ClaudeCodeFocus<cr>", desc = "Focus Claude" },
@@ -56,7 +76,9 @@ return {
       cli = { mux = { enabled = false }, win = { layout = "right", split = { width = 70 } } },
     },
     keys = {
-      { "<leader>ax", function() require("sidekick.cli").toggle({ name = "codex", focus = true }) end, desc = "Codex panel" },
+      { "<C-,>", codex_toggle, mode = { "n", "i", "x", "t" }, desc = "Codex panel" },
+      { ",x", codex_toggle, desc = "Codex panel" },
+      { "<leader>ax", codex_toggle, desc = "Codex panel" },
       { "<leader>aX", function() require("sidekick.cli").select() end, desc = "Choose an agent" },
       { "<leader>ap", function() require("sidekick.cli").prompt() end, mode = { "n", "x" }, desc = "Agent prompt menu" },
       { "<leader>at", function() require("sidekick.cli").send({ msg = "{this}" }) end, mode = { "n", "x" }, desc = "Send this to the agent" },
@@ -71,5 +93,9 @@ return {
       { "<leader>gV", "<cmd>DiffviewClose<cr>", desc = "Close review" },
       { "<leader>gH", "<cmd>DiffviewFileHistory %<cr>", desc = "History of this file" },
     },
+  },
+  {
+    "folke/which-key.nvim",
+    opts = { spec = { { ",", group = "AI workshop", icon = "󰚩" } } },
   },
 }
