@@ -19,6 +19,7 @@ sips -s format png -Z 320 "$f.full" --out "$f" >/dev/null 2>&1; rm -f "$f.full"
 [ -s "$f" ] && printf '%s' "$f"`
 
 let busy = false
+let queued: string | null = null
 let known = ''
 
 function tags(text: string): number[] {
@@ -34,7 +35,12 @@ function tags(text: string): number[] {
 async function sync($: EngineInterface, text: string): Promise<void> {
   const want = tags(text)
   const key = want.join(',')
-  if (key === known || busy) return
+  if (key === known) return
+  if (busy) {
+    queued = text // a grab is running: look again when it ends
+
+    return
+  }
   busy = true
   try {
     const have = await read($, thumbs)
@@ -55,6 +61,11 @@ async function sync($: EngineInterface, text: string): Promise<void> {
   } finally {
     busy = false
   }
+  if (queued !== null) {
+    const again = queued
+    queued = null
+    await sync($, again)
+  }
 }
 
 export const register: Register = on => {
@@ -62,6 +73,15 @@ export const register: Register = on => {
     if (e.text.includes('[Image #') || known !== '') void sync($, e.text)
 
     return next(e)
+  }).catch(($, e, next) => next(e))
+
+  // Typing and Backspace arrive here (prompt.change only covers history, clear and fills).
+  // With no previews showing this is a single comparison per edit.
+  on('prompt.edit', async ($, e, next) => {
+    const box = await next(e)
+    if (known !== '' || box.text.includes('[Image #')) void sync($, box.text)
+
+    return box
   }).catch(($, e, next) => next(e))
 
   on('prompt.submit', ($, e, next) => {
