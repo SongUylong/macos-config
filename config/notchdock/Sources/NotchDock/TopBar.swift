@@ -130,6 +130,16 @@ struct LumenCard<Content: View>: View {
 }
 
 /// Quick-toggle tile (ControlCenter.qml Tile): violet while active, gold outline on hover.
+/// Bluetooth on/off with the connected device's name.
+struct BluetoothTile: View {
+    @ObservedObject var bt: BluetoothModel
+    var body: some View {
+        let dev = bt.devices.first { $0.connected }?.name
+        LumenTile(symbol: "dot.radiowaves.left.and.right", label: "BLUETOOTH",
+                  state: !bt.powered ? "off" : dev ?? "on", active: bt.powered) { bt.setPower(!bt.powered) }
+    }
+}
+
 struct LumenTile: View {
     let symbol: String
     let label: String
@@ -679,14 +689,10 @@ struct TopBarView: View {
                 LumenTile(symbol: data.mic == 0 ? "mic.slash.fill" : "mic.fill", label: "MIC", state: data.mic == 0 ? "muted" : "on", active: data.mic != 0) {
                     data.toggleMic()
                 }
-                LumenTile(symbol: "record.circle", label: "DICTATE", state: "ctrl+space") {
-                    state.open = nil
-                    bg { sh("sleep 0.2; \"$HOME/.config/skhd/dictate.sh\"") }
-                }
-                LumenTile(symbol: "camera.viewfinder", label: "SNAP", state: "opt+shift+s") {
-                    state.open = nil
-                    bg { sh("sleep 0.3; screencapture -c -i") }
-                }
+                BluetoothTile(bt: state.bt)
+                // Claude Switch: one click flips the CLI and desktop app between the two accounts.
+                LumenTile(symbol: "arrow.left.arrow.right", label: "CLAUDE", state: data.claudeAccount,
+                          active: data.claudeAccount == "company") { data.switchClaudeAccount() }
             }
         }
     }
@@ -751,8 +757,6 @@ struct TopBarView: View {
                 Text("updated " + (data.aiUpdated.map { $0.formatted(date: .omitted, time: .shortened) } ?? "--"))
                     .font(Lumen.barLabel(12)).foregroundStyle(Lumen.textDim)
                 Spacer()
-                // Claude Switch: one click flips the CLI and desktop app between the two accounts.
-                LumenChip(text: "CLAUDE: " + data.claudeAccount.uppercased(), selected: data.claudeAccount == "company") { data.switchClaudeAccount() }
                 LumenChip(text: "REFRESH") { data.refreshAI(fetch: true, force: true) }
             }
         }

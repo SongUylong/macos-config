@@ -11,11 +11,13 @@
 #   CLI      personal = ~/.claude, company = ~/.claude-company (CLAUDE_CONFIG_DIR). The `claude`
 #            shell function in zshrc reads the active account each time it starts; running
 #            sessions keep the account they started with.
-#   Desktop  personal = the normal profile, company = a second profile folder
+#   Desktop  company = the normal profile, personal = a second profile folder
 #            (--user-data-dir). Both can stay open; switching brings the right one forward and
 #            starts it if needed. Sign in once per profile, the first time.
 STATE="$HOME/.config/claude-switch/current"
-COMPANY_DATA="$HOME/Library/Application Support/Claude-Company"
+# Desktop: the normal profile holds the company account (the one already signed in); the
+# personal account gets its own profile folder and asks for a sign-in the first time.
+PERSONAL_DATA="$HOME/Library/Application Support/Claude-Personal"
 APP="/Applications/Claude.app"
 mkdir -p "${STATE%/*}"
 cur=$(cat "$STATE" 2>/dev/null); [ "$cur" = company ] || cur=personal
@@ -27,23 +29,34 @@ case "${1:-toggle}" in
   *) echo "usage: claude-switch [personal|company|toggle|status]" >&2; exit 2 ;;
 esac
 printf '%s\n' "$new" > "$STATE"
+notifyutil -p com.eric.notchdock.claudeswitch 2>/dev/null
 
-# Desktop: find the instance for this account (the company one carries --user-data-dir).
-pid=""
-while read -r p args; do
-  case "$args" in
-    *"--user-data-dir=$COMPANY_DATA"*) [ "$new" = company ] && pid=$p ;;
-    *) [ "$new" = personal ] && pid=$p ;;
-  esac
-done < <(pgrep -lf "^$APP/Contents/MacOS/Claude" 2>/dev/null)
+say() { osascript -e "display notification \"$2\" with title \"$1\"" >/dev/null 2>&1; }
+
+# CLI: personal = ~/.claude, company = ~/.claude-company. If both hold the same account, the
+# personal one has not been signed in yet: say so (Claude Code asks only when signed out).
+email() { jq -r '.oauthAccount.emailAddress // empty' "$1" 2>/dev/null; }
+pe=$(email "$HOME/.claude.json"); ce=$(email "$HOME/.claude-company/.claude.json")
+if [ "$new" = personal ] && [ -n "$pe" ] && [ "$pe" = "$ce" ]; then
+  say "Claude Switch" "The personal CLI is still signed in as $pe. Run: claude /login"
+fi
+
+# Desktop: bring this account's window forward, or start it (first start shows the sign-in).
 if [ "${CLAUDE_SWITCH_NO_DESKTOP:-}" != 1 ] && [ -d "$APP" ]; then
+  pid=""
+  while read -r p args; do
+    case "$args" in
+      *"--user-data-dir=$PERSONAL_DATA"*) [ "$new" = personal ] && pid=$p ;;
+      *--user-data-dir=*) ;;
+      *) [ "$new" = company ] && pid=$p ;;
+    esac
+  done < <(pgrep -lf "^$APP/Contents/MacOS/Claude" 2>/dev/null)
   if [ -n "$pid" ]; then
-    osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" >/dev/null 2>&1
-  elif [ "$new" = company ]; then
-    open -n -a "$APP" --args "--user-data-dir=$COMPANY_DATA"
+    osascript -l JavaScript -e "ObjC.import('AppKit'); var a=\$.NSRunningApplication.runningApplicationWithProcessIdentifier($pid); a.unhide; a.activateWithOptions(3)" >/dev/null 2>&1
+  elif [ "$new" = personal ]; then
+    open -n -a "$APP" --args "--user-data-dir=$PERSONAL_DATA"
   else
     open -n -a "$APP"
   fi
 fi
-notifyutil -p com.eric.notchdock.claudeswitch 2>/dev/null
 echo "$new"
