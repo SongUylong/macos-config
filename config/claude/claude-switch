@@ -1,22 +1,18 @@
 #!/bin/bash
-# Claude Switch: one click between the personal and company Claude accounts, for the CLI and
-# the desktop app, without signing in again.
+# Claude Switch: one click between the personal and company accounts in the Claude desktop app,
+# without signing in again. Desktop app only; the CLI is not touched.
 #
 #   claude-switch            toggle
 #   claude-switch personal | company
 #   claude-switch status     print the active account
 #
-# How: nothing is copied or overwritten. Each account keeps its own sign-in in its own place,
-# and switching only changes which one is used.
-#   CLI      personal = ~/.claude, company = ~/.claude-company (CLAUDE_CONFIG_DIR). The `claude`
-#            shell function in zshrc reads the active account each time it starts; running
-#            sessions keep the account they started with.
-#   Desktop  company = the normal profile, personal = a second profile folder
-#            (--user-data-dir). Both can stay open; switching brings the right one forward and
-#            starts it if needed. Sign in once per profile, the first time.
+# How: each account has its own profile folder, so each keeps its own sign-in. Switching quits
+# the app and starts it again on the other profile (a few seconds). Nothing is copied.
+#   company  = the normal profile (~/Library/Application Support/Claude)
+#   personal = ~/Library/Application Support/Claude-Personal  (asks for a sign-in the first time)
+# Only one copy runs at a time on purpose: the Google sign-in comes back through a claude://
+# link, and with two copies open it reached the wrong one.
 STATE="$HOME/.config/claude-switch/current"
-# Desktop: the normal profile holds the company account (the one already signed in); the
-# personal account gets its own profile folder and asks for a sign-in the first time.
 PERSONAL_DATA="$HOME/Library/Application Support/Claude-Personal"
 APP="/Applications/Claude.app"
 mkdir -p "${STATE%/*}"
@@ -30,33 +26,36 @@ case "${1:-toggle}" in
 esac
 printf '%s\n' "$new" > "$STATE"
 notifyutil -p com.eric.notchdock.claudeswitch 2>/dev/null
+[ -d "$APP" ] || { echo "$new"; exit 0; }
 
-say() { osascript -e "display notification \"$2\" with title \"$1\"" >/dev/null 2>&1; }
+jxa() { osascript -l JavaScript -e "ObjC.import('AppKit'); var a=\$.NSRunningApplication.runningApplicationWithProcessIdentifier($1); $2" >/dev/null 2>&1; }
+running() { pgrep -lf "^$APP/Contents/MacOS/Claude" 2>/dev/null; }
 
-# CLI: personal = ~/.claude, company = ~/.claude-company. If both hold the same account, the
-# personal one has not been signed in yet: say so (Claude Code asks only when signed out).
-email() { jq -r '.oauthAccount.emailAddress // empty' "$1" 2>/dev/null; }
-pe=$(email "$HOME/.claude.json"); ce=$(email "$HOME/.claude-company/.claude.json")
-if [ "$new" = personal ] && [ -n "$pe" ] && [ "$pe" = "$ce" ]; then
-  say "Claude Switch" "The personal CLI is still signed in as $pe. Run: claude /login"
+# Which copies are running, and is one of them already the wanted account?
+keep=""; others=""
+while read -r p args; do
+  [ -z "$p" ] && continue
+  case "$args" in
+    *"--user-data-dir=$PERSONAL_DATA"*) acct=personal ;;
+    *--user-data-dir=*) acct=other ;;
+    *) acct=company ;;
+  esac
+  if [ "$acct" = "$new" ] && [ -z "$keep" ]; then keep=$p; else others="$others $p"; fi
+done < <(running)
+
+for p in $others; do jxa "$p" "a.terminate"; done
+if [ -n "$others" ]; then          # wait for them to finish quitting (up to 10 s)
+  for _ in $(seq 50); do
+    alive=0; for p in $others; do kill -0 "$p" 2>/dev/null && alive=1; done
+    [ $alive = 0 ] && break; sleep 0.2
+  done
 fi
 
-# Desktop: bring this account's window forward, or start it (first start shows the sign-in).
-if [ "${CLAUDE_SWITCH_NO_DESKTOP:-}" != 1 ] && [ -d "$APP" ]; then
-  pid=""
-  while read -r p args; do
-    case "$args" in
-      *"--user-data-dir=$PERSONAL_DATA"*) [ "$new" = personal ] && pid=$p ;;
-      *--user-data-dir=*) ;;
-      *) [ "$new" = company ] && pid=$p ;;
-    esac
-  done < <(pgrep -lf "^$APP/Contents/MacOS/Claude" 2>/dev/null)
-  if [ -n "$pid" ]; then
-    osascript -l JavaScript -e "ObjC.import('AppKit'); var a=\$.NSRunningApplication.runningApplicationWithProcessIdentifier($pid); a.unhide; a.activateWithOptions(3)" >/dev/null 2>&1
-  elif [ "$new" = personal ]; then
-    open -n -a "$APP" --args "--user-data-dir=$PERSONAL_DATA"
-  else
-    open -n -a "$APP"
-  fi
+if [ -n "$keep" ]; then
+  jxa "$keep" "a.unhide; a.activateWithOptions(3)"
+elif [ "$new" = personal ]; then
+  open -n -a "$APP" --args "--user-data-dir=$PERSONAL_DATA"
+else
+  open -n -a "$APP"
 fi
 echo "$new"
