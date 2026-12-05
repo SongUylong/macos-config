@@ -26,6 +26,7 @@ The whole desktop now matches the Fedora setup (`SongUylong/lumen` + `SongUylong
 - **Notifications**: `LumenToasts.swift` reads system banners through Accessibility, parks the banner off-screen and draws a Lumen toast (top right). Off: `defaults write com.eric.notchdock showToasts -bool false`.
 - **Control center**: one panel under the status button; Wi-Fi/Bluetooth and the lower cards are collapsible. Toggle from a script: `notifyutil -p com.eric.notchdock.controlcenter`.
 - **Firefox**: `config/firefox/install.sh` (textfox + Lumen colours + start page; re-run after a Firefox update). **Telegram** (native app): `config/telegram/Lumen.palette`, send it to Saved Messages and click it. **Dictation pill**: `config/skhd/dictate-hud.swift`.
+- **Meeting mode** (Ctrl+Shift+Space): `config/skhd/meeting.sh` + `meeting-hud.swift`. A pill top right records mic and call audio; click it (or press again) and it transcribes locally, has Claude write the minutes, builds a PDF (`meeting-notes.typ`) and sends it to Telegram. Right-click discards. Kept in `~/Documents/Meetings/`. Needs ffmpeg, whisper-cli, pandoc, typst.
 - yabai: Option+drag moves, Option+right-drag resizes; gaps 14/12 like Lumen. Edges outlines: gold active, violet inactive.
 - Not ported: cursor theme, boot/login/loading screens (macOS doesn't allow replacing them).
 
