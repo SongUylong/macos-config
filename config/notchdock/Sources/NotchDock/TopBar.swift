@@ -140,6 +140,18 @@ struct BluetoothTile: View {
     }
 }
 
+/// A tile that flips one of the app's own on/off settings.
+struct PrefTile: View {
+    let key: String, symbol: String, label: String, on: String, off: String
+    @ViewState private var value = false
+    var body: some View {
+        LumenTile(symbol: symbol, label: label, state: value ? on : off, active: value) {
+            value.toggle(); UserDefaults.standard.set(value, forKey: key)
+        }
+        .onAppear { value = UserDefaults.standard.bool(forKey: key) }
+    }
+}
+
 struct LumenTile: View {
     let symbol: String
     let label: String
@@ -151,7 +163,7 @@ struct LumenTile: View {
         HStack(spacing: 8) {
             Image(systemName: symbol).font(.system(size: 19, weight: .bold)).frame(width: 30, height: 32)
             VStack(alignment: .leading, spacing: 3) {
-                Text(label).font(Lumen.hud(14)).foregroundStyle(Lumen.text).lineLimit(1)
+                Text(label).font(Lumen.hud(14)).foregroundStyle(Lumen.text).lineLimit(1).minimumScaleFactor(0.6)
                 Text(state).font(Lumen.barLabel(11)).foregroundStyle(active ? Lumen.goldShine : Lumen.textDim).lineLimit(1)
             }
             Spacer(minLength: 0)
@@ -693,6 +705,12 @@ struct TopBarView: View {
                 // Claude Switch: one click flips the CLI and desktop app between the two accounts.
                 LumenTile(symbol: "arrow.left.arrow.right", label: "CLAUDE", state: data.claudeAccount,
                           active: data.claudeAccount == "company") { data.switchClaudeAccount() }
+            }
+            HStack(spacing: 6) {
+                LumenTile(symbol: data.alertVolume == 0 ? "speaker.slash.fill" : "bell.badge.fill", label: "ALERTS",
+                          state: data.alertVolume == 0 ? "sound muted" : "sound on", active: data.alertVolume > 0) { data.toggleAlertSound() }
+                PrefTile(key: "showToasts", symbol: "text.bubble.fill", label: "TOASTS", on: "lumen style", off: "macOS banners")
+                PrefTile(key: "showWallpaper", symbol: "sparkles", label: "WALLPAPER", on: "animated", off: "off")
             }
         }
     }

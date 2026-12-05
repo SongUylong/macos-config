@@ -227,6 +227,7 @@ final class BarData: ObservableObject {
         liveTimers.forEach { $0.invalidate() }
         liveTimers = []
         guard open == .stats else { return }
+        refreshAlertVolume()
         lastCPU = nil
         refreshStats()
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.refreshStats() }
@@ -563,6 +564,22 @@ final class BarData: ObservableObject {
             self.refreshDND()
         }
     }
+    /// Notification / alert sounds (macOS "alert volume"), separate from the main volume.
+    @Published var alertVolume = 100
+    private var lastAlert = UserDefaults.standard.object(forKey: "lastAlertVolume") as? Int ?? 100
+    func refreshAlertVolume() {
+        bg {
+            let v = Int(sh("osascript -e 'alert volume of (get volume settings)'").trimmingCharacters(in: .whitespacesAndNewlines)) ?? 100
+            main { if v != self.alertVolume { self.alertVolume = v } }
+        }
+    }
+    func toggleAlertSound() {
+        if alertVolume > 0 { lastAlert = alertVolume; UserDefaults.standard.set(lastAlert, forKey: "lastAlertVolume"); alertVolume = 0 }
+        else { alertVolume = max(lastAlert, 25) }
+        let v = alertVolume
+        bg { sh("osascript -e 'set volume alert volume \(v)'") }
+    }
+
     func toggleMic() {
         if mic > 0 { lastMic = mic; mic = 0 } else { mic = lastMic }
         let m = mic
