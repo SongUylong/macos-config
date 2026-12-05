@@ -23,7 +23,11 @@ The whole desktop now matches the Fedora setup (`SongUylong/lumen` + `SongUylong
 - **NotchDock**: `Lumen.swift` holds the palette and `PixelBox`/`PixelFrame`/`PixelSprite`. Top bar = slime (launcher), app name, workspace blocks, retro clock beside the notch, one status button + control center. Dock, launcher, Cmd+Tab switcher, notch shelf and settings use the same frames.
 - **Wallpaper**: `Wallpaper.swift` draws Lumen's Pixel World shader (Metal, generated with `glslc` + `spirv-cross --msl` from `pixel.frag`) on a desktop-level window: 24 fps on AC, 12 on battery, paused when windows cover 85% of the screen. Turn off with `defaults write com.eric.notchdock showWallpaper -bool false`. Still image: `wallpapers/lumen-pixel-world.png`.
 - **Terminals**: `config/kitty/lumen.conf` (included by `kitty.conf`), Ghostty and WezTerm use the same colours. Edges outlines are gold/violet. Claude Code status line: `config/claude/statusline-command.sh`.
-- Not ported: Lumen toasts (macOS notifications can't be intercepted), cursor theme, Telegram/Firefox themes (apps differ on this Mac).
+- **Notifications**: `LumenToasts.swift` reads system banners through Accessibility, parks the banner off-screen and draws a Lumen toast (top right). Off: `defaults write com.eric.notchdock showToasts -bool false`.
+- **Control center**: one panel under the status button; Wi-Fi/Bluetooth and the lower cards are collapsible. Toggle from a script: `notifyutil -p com.eric.notchdock.controlcenter`.
+- **Firefox**: `config/firefox/install.sh` (textfox + Lumen colours + start page; re-run after a Firefox update). **Telegram** (native app): `config/telegram/Lumen.palette`, send it to Saved Messages and click it. **Dictation pill**: `config/skhd/dictate-hud.swift`.
+- yabai: Option+drag moves, Option+right-drag resizes; gaps 14/12 like Lumen. Edges outlines: gold active, violet inactive.
+- Not ported: cursor theme, boot/login/loading screens (macOS doesn't allow replacing them).
 
 ## NotchDock gotchas (macOS 15)
 

@@ -22,6 +22,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var launcher: LauncherController?
     var switcher: SwitcherController?
     var wallpaper: WallpaperController?   // Lumen Pixel World live wallpaper
+    var toasts: ToastController?          // Lumen notification toasts (LumenToasts.swift)
     var fullScreenSink: AnyCancellable?
     var keyboardGuard: KeyboardGuard?
     var settingsWindow: NSWindow?
@@ -35,6 +36,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         wallpaper = WallpaperController(settings: settings)
         dock = DockController(settings: settings)
         topBar = TopBarController(settings: settings)
+        toasts = ToastController(settings: settings)
         // The dock gets out of the way of full-screen apps too (yabai tells the bar which screens).
         fullScreenSink = topBar?.data.$spaces
             .map { Set($0.filter { $0.visible && $0.fullscreen }.map(\.display)) }
@@ -55,6 +57,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         topBar?.reposition()
         notch?.reposition()
         wallpaper?.reposition()
+        toasts?.reposition()
     }
 
     func setupStatusItem() {

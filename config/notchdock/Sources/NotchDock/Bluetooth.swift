@@ -76,28 +76,43 @@ final class BluetoothModel: ObservableObject {
 
 struct BluetoothSection: View {
     @ObservedObject var bt: BluetoothModel
+    @ObservedObject private var net = NetExpand.shared
+    private var expanded: Bool { net.open == "bt" }
+    private var sorted: [BluetoothModel.Device] { bt.devices.filter(\.connected) + bt.devices.filter { !$0.connected } }
+    private var summary: String {
+        guard bt.powered else { return "off" }
+        let on = bt.devices.filter(\.connected).map(\.name)
+        return on.isEmpty ? "no device" : on.count == 1 ? on[0] : "\(on.count) connected"
+    }
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 10) {
-                Image(systemName: "bolt.horizontal.circle")
-                    .foregroundStyle(bt.powered ? Mocha.blue : Mocha.red).frame(width: 18)
-                Text("Bluetooth").foregroundStyle(Mocha.subtext)
-                Spacer()
-                ToggleSwitch(on: bt.powered) { bt.setPower(!bt.powered) }
-            }
-            .font(Lumen.font(14, bold: true))
-            .padding(.horizontal, 14).frame(height: 30)
-            if bt.powered {
-                ScrollView(showsIndicators: false) {
-                    LazyVStack(spacing: 0) { ForEach(bt.devices) { device($0) } }
+            NetHeader(title: "Bluetooth", summary: summary,
+                      summaryColor: bt.powered && bt.devices.contains(where: \.connected) ? Lumen.gold : Lumen.textDim.opacity(0.6),
+                      expanded: expanded, powered: bt.powered,
+                      icon: { Image(systemName: "bolt.horizontal.circle").font(.system(size: 13, weight: .bold)).foregroundStyle(bt.powered ? Mocha.blue : Mocha.red) },
+                      onToggle: { bt.setPower(!bt.powered) },
+                      onExpand: { net.toggle("bt"); if net.open == "bt" { bt.refreshIfStale() } })
+            VStack(alignment: .leading, spacing: 2) {
+                if bt.devices.isEmpty {
+                    Text("no paired devices").font(Lumen.font(13)).foregroundStyle(Lumen.textDim).padding(.leading, 36).frame(height: 30)
+                } else {
+                    ScrollView(showsIndicators: false) {
+                        VStack(spacing: 0) { ForEach(sorted) { device($0) } }
+                    }
+                    .frame(height: CGFloat(min(bt.devices.count, 6)) * 30)
                 }
-                .frame(height: max(27, CGFloat(min(bt.devices.count, 6)) * 27))
                 if let e = bt.error {
-                    Text(e).font(Lumen.font(12, bold: true)).foregroundStyle(Mocha.red).padding(.horizontal, 42)
+                    Text(e).font(Lumen.font(12, bold: true)).foregroundStyle(Mocha.red).padding(.horizontal, 36)
                 }
             }
+            .frame(height: bt.powered && expanded ? nil : 0, alignment: .top)
+            .clipped()
+            .opacity(bt.powered && expanded ? 1 : 0)
+            .allowsHitTesting(bt.powered && expanded)
         }
-        .animation(.easeOut(duration: 0.18), value: bt.powered)
+        .animation(.smooth(duration: 0.22), value: expanded)
+        .animation(.smooth(duration: 0.22), value: bt.devices.count)
+        .animation(.smooth(duration: 0.22), value: bt.powered)
         .onAppear { bt.refreshIfStale() }
     }
 
@@ -109,11 +124,11 @@ struct BluetoothSection: View {
                 .foregroundStyle(d.connected ? Lumen.gold : Lumen.text).lineLimit(1)
             Spacer()
             ZStack(alignment: .trailing) {
-                if bt.busy == d.address { ProgressView().controlSize(.mini) }
-                else if d.connected { Text("Connected").font(Lumen.font(12, bold: true)).foregroundStyle(Mocha.subtext) }
+                if bt.busy == d.address { PixelSpinner() }
+                else if d.connected { Text("CONNECTED").font(Lumen.hud(10)).foregroundStyle(Lumen.gold) }
             }.frame(width: 70, alignment: .trailing)
         }
-        .padding(.leading, 28).padding(.trailing, 14).frame(height: 27)
+        .padding(.leading, 30).padding(.trailing, 12).frame(height: 30)
         .background(RowHover(active: d.connected))
         .contentShape(Rectangle())
         .onTapGesture { if bt.busy == nil { bt.toggle(d) } }

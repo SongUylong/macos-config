@@ -88,16 +88,42 @@ struct BarSlider: View {
     }
 }
 
-/// Section box with a HUD title (ControlCenter.qml Card).
+/// Section box with a HUD title (ControlCenter.qml Card). With `summary` set the card is
+/// collapsible: closed it is one line (title, summary, caret) and a click on the header opens it.
+/// Open/closed is remembered per card in UserDefaults ("cc.open.<TITLE>").
 struct LumenCard<Content: View>: View {
     let title: String
+    var summary: String? = nil
+    var startsOpen = false
     @ViewBuilder var content: Content
+    @ViewState private var open: Bool? = nil
+    private var key: String { "cc.open." + title }
+    private var isOpen: Bool {
+        guard summary != nil else { return true }
+        return open ?? (UserDefaults.standard.object(forKey: key) as? Bool ?? startsOpen)
+    }
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(title).font(Lumen.hud(14)).foregroundStyle(Lumen.lavender)
-            content
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                Text(title).font(Lumen.hud(14)).foregroundStyle(Lumen.lavender)
+                if let summary {
+                    if !isOpen { Text(summary).font(Lumen.barLabel(12)).foregroundStyle(Lumen.textDim).lineLimit(1) }
+                    Spacer(minLength: 0)
+                    PixelSprite(rows: isOpen ? BarSprites.caretUp : BarSprites.caretDown,
+                                colors: ["x": isOpen ? Lumen.gold : Lumen.textDim])
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+            .onTapGesture {
+                guard summary != nil else { return }
+                let next = !isOpen
+                withAnimation(.easeOut(duration: 0.18)) { open = next }
+                UserDefaults.standard.set(next, forKey: key)
+            }
+            if isOpen { content }
         }
-        .padding(.horizontal, 14).padding(.top, 8).padding(.bottom, 12)
+        .padding(.horizontal, 12).padding(.top, 7).padding(.bottom, isOpen ? 10 : 7)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(PixelBox(fill: Lumen.panel, bevel: false))
     }
@@ -121,7 +147,7 @@ struct LumenTile: View {
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 10)
-        .frame(maxWidth: .infinity).frame(height: 60)
+        .frame(maxWidth: .infinity).frame(height: 48)
         .background(PixelBox(outline: hover ? Lumen.gold : Lumen.ink,
                              fill: active ? Lumen.violet : hover ? Lumen.panelLight : Lumen.panelHover))
         .contentShape(Rectangle())
@@ -610,9 +636,9 @@ struct TopBarView: View {
     /// Lumen control center: quick toggles, sound, now playing, network, AI usage, every system
     /// stat, keyboard layouts and power, in one panel under the status button.
     private var controlCenter: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
-                Text("CONTROL").font(Lumen.hud(24)).foregroundStyle(Lumen.gold)
+                Text("CONTROL").font(Lumen.hud(20)).foregroundStyle(Lumen.gold)
                 Spacer()
                 Text("battery \(data.batteryPct)%" + (data.charging ? " · charging" : "") + (data.lowPower ? " · low power" : ""))
                     .font(Lumen.barLabel(13)).foregroundStyle(Lumen.textDim)
@@ -630,14 +656,14 @@ struct TopBarView: View {
             keyboardCard
             powerRow
         }
-        .padding(14)
+        .padding(12)
         .frame(width: Self.controlWidth)
     }
 
     private var tiles: some View {
         let online = !data.wifi.isEmpty
-        return VStack(spacing: 8) {
-            HStack(spacing: 8) {
+        return VStack(spacing: 6) {
+            HStack(spacing: 6) {
                 LumenTile(symbol: online ? "wifi" : "wifi.slash", label: "WI-FI", state: online ? data.wifi : "offline", active: online) {
                     state.wifi.setPower(!state.wifi.powered)
                 }
@@ -649,7 +675,7 @@ struct TopBarView: View {
                     data.toggleCaffeinate()
                 }
             }
-            HStack(spacing: 8) {
+            HStack(spacing: 6) {
                 LumenTile(symbol: data.mic == 0 ? "mic.slash.fill" : "mic.fill", label: "MIC", state: data.mic == 0 ? "muted" : "on", active: data.mic != 0) {
                     data.toggleMic()
                 }
@@ -702,7 +728,7 @@ struct TopBarView: View {
     }
 
     private var aiCard: some View {
-        LumenCard(title: "AI USAGE") {
+        LumenCard(title: "AI USAGE", summary: data.ai.map { "\($0.title.split(separator: " ").first ?? "") 5h \(Int($0.fiveHour.pct ?? 0))% · wk \(Int($0.weekly.pct ?? 0))%" }.joined(separator: "   ")) {
             if data.ai.isEmpty {
                 Text("No usage data yet").font(Lumen.barLabel(13)).foregroundStyle(Lumen.textDim)
             }
@@ -733,7 +759,7 @@ struct TopBarView: View {
     }
 
     private var systemCard: some View {
-        LumenCard(title: "SYSTEM") {
+        LumenCard(title: "SYSTEM", summary: "cpu \(data.cpu)% · ram \(data.ram)% · \(data.diskFree) free") {
             LumenStatRow(name: "CPU", pct: Double(data.cpu), detail: "\(data.cpu)%  \(data.temp)")
                 .contentShape(Rectangle())
                 .onTapGesture { NSWorkspace.shared.open(URL(fileURLWithPath: "/System/Applications/Utilities/Activity Monitor.app")); state.open = nil }
@@ -744,7 +770,7 @@ struct TopBarView: View {
     }
 
     private var keyboardCard: some View {
-        LumenCard(title: "KEYBOARD") {
+        LumenCard(title: "KEYBOARD", summary: menuBar.inputSource.name) {
             HStack(spacing: 6) {
                 ForEach(InputSources.enabled()) { src in
                     LumenChip(text: Self.inputLabel(src.name) + "  " + src.name, selected: src.id == menuBar.inputSource.id) {
@@ -854,6 +880,13 @@ final class TopBarController {
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in self?.rebuildSoon() }
         // yabairc posts this on (re)start: notifyutil -p com.eric.notchdock.rebuild
         notify_register_dispatch("com.eric.notchdock.rebuild", &rebuildToken, .main) { [weak self] _ in self?.rebuildSoon() }
+        // Toggle the control center from a script or hotkey: notifyutil -p com.eric.notchdock.controlcenter
+        notify_register_dispatch("com.eric.notchdock.controlcenter", &controlToken, .main) { [weak self] _ in
+            guard let self else { return }
+            let open = self.state.open != nil && self.state.open != .calendar
+            self.state.open = open ? nil : .stats
+            if !open { self.data.refreshControls(); self.data.refreshSlowStats(); self.data.refreshMedia() }
+        }
     }
 
     /// Close an open dropdown when clicking anywhere else. The global monitor only exists
@@ -871,6 +904,7 @@ final class TopBarController {
 
     private var rebuildWork: DispatchWorkItem?
     private var rebuildToken: Int32 = NOTIFY_TOKEN_INVALID
+    private var controlToken: Int32 = NOTIFY_TOKEN_INVALID
     /// Recreate the bar and dropdown windows, debounced so a burst of wake/screen events rebuilds once.
     private func rebuildSoon() {
         rebuildWork?.cancel()

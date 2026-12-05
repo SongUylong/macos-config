@@ -224,30 +224,24 @@ struct WiFiSection: View {
     @ObservedObject var wifi: WiFiModel
     @ViewState private var password = ""
     @FocusState private var pwFocused: Bool
-    static let rowH: CGFloat = 27
+    /// Collapsed by default so the control center stays short: the header shows the current
+    /// network, a click on it opens the list (and only then scans, which also saves battery).
+    @ObservedObject private var net = NetExpand.shared
+    private var expanded: Bool { net.open == "wifi" }
+    static let rowH: CGFloat = 30
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 10) {
-                Image(systemName: wifi.powered ? "wifi" : "wifi.slash")
-                    .foregroundStyle(wifi.powered ? Mocha.green : Mocha.red).frame(width: 18)
-                Text("Wi-Fi").foregroundStyle(Mocha.subtext)
-                Spacer()
-                ZStack {   // fixed slot so the header never shifts
-                    if wifi.scanning { ProgressView().controlSize(.mini) }
-                    else if wifi.powered {
-                        Image(systemName: "arrow.clockwise").font(Lumen.font(12, bold: true))
-                            .foregroundStyle(Mocha.subtext)
-                            .contentShape(Rectangle())
-                            .onTapGesture { wifi.scan(force: true) }
-                    }
-                }.frame(width: 18, height: 18)
-                ToggleSwitch(on: wifi.powered) { wifi.setPower(!wifi.powered) }
-            }
-            .font(Lumen.font(14, bold: true))
-            .padding(.horizontal, 14).frame(height: 30)
+            NetHeader(title: "Wi-Fi",
+                      summary: wifi.powered ? (wifi.current ?? "not connected") : "off",
+                      summaryColor: wifi.powered && wifi.current != nil ? Lumen.green : Lumen.textDim.opacity(0.6),
+                      expanded: expanded, powered: wifi.powered, busy: wifi.scanning,
+                      icon: { PixelSprite(rows: PixelSignal.rows(wifi.powered ? 4 : 0), colors: ["x": wifi.powered ? Lumen.green : Lumen.red, "o": Lumen.meterOff]) },
+                      onRefresh: expanded ? { wifi.scan(force: true) } : nil,
+                      onToggle: { wifi.setPower(!wifi.powered) },
+                      onExpand: { net.toggle("wifi"); if net.open == "wifi" { wifi.scan() } })
 
-            if wifi.powered {
+            VStack(alignment: .leading, spacing: 2) {
                 if !wifi.locationOK {
                     Text("Allow Location for NotchDock to see network names")
                         .font(Lumen.font(12, bold: true)).foregroundStyle(Mocha.peach)
@@ -257,25 +251,37 @@ struct WiFiSection: View {
                             NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_LocationServices")!)
                         }
                 }
-                ScrollView(showsIndicators: false) {
-                    LazyVStack(spacing: 0) {
-                        ForEach(wifi.networks) { n in network(n) }
+                if wifi.networks.isEmpty {
+                    Text(wifi.scanning ? "scanning…" : "no networks found").font(Lumen.font(13))
+                        .foregroundStyle(Lumen.textDim).padding(.leading, 36).frame(height: Self.rowH)
+                } else {
+                    ScrollView(showsIndicators: false) {
+                        VStack(spacing: 0) {
+                            ForEach(wifi.networks) { n in network(n) }
+                        }
                     }
+                    .frame(height: listHeight)
                 }
-                .frame(height: listHeight)
-                .animation(.easeOut(duration: 0.2), value: listHeight)
                 if let e = wifi.error {
-                    Text(e).font(Lumen.font(12, bold: true)).foregroundStyle(Mocha.red).padding(.horizontal, 42)
+                    Text(e).font(Lumen.font(12, bold: true)).foregroundStyle(Mocha.red).padding(.horizontal, 36)
                 }
             }
+            // Accordion: the list is always laid out and only its height animates, so opening
+            // and closing glide instead of popping rows in and out.
+            .frame(height: wifi.powered && expanded ? nil : 0, alignment: .top)
+            .clipped()
+            .opacity(wifi.powered && expanded ? 1 : 0)
+            .allowsHitTesting(wifi.powered && expanded)
         }
-        .animation(.easeOut(duration: 0.18), value: wifi.powered)
-        .onAppear { wifi.scan() }
+        .animation(.smooth(duration: 0.22), value: expanded)
+        .animation(.smooth(duration: 0.22), value: listHeight)
+        .animation(.smooth(duration: 0.22), value: wifi.powered)
+        .onAppear { wifi.refresh() }
     }
 
     private var listHeight: CGFloat {
-        let rows = CGFloat(min(wifi.networks.count, 7))
-        let pw: CGFloat = wifi.askPasswordFor != nil && wifi.networks.count <= 7 ? 30 : 0
+        let rows = CGFloat(min(wifi.networks.count, 6))
+        let pw: CGFloat = wifi.askPasswordFor != nil && wifi.networks.count <= 6 ? 32 : 0
         return max(wifi.networks.isEmpty ? Self.rowH : 0, rows * Self.rowH + pw)
     }
 
@@ -283,19 +289,20 @@ struct WiFiSection: View {
         let connected = wifi.current == n.ssid
         return VStack(spacing: 4) {
             HStack(spacing: 8) {
-                Image(systemName: "wifi").font(Lumen.font(12, bold: true))
-                    .foregroundStyle(n.rssi > -67 ? Mocha.text : Mocha.overlay0).frame(width: 18)
+                PixelSprite(rows: PixelSignal.rows(PixelSignal.bars(n.rssi)),
+                            colors: ["x": connected ? Lumen.green : Lumen.text, "o": Lumen.meterOff]).frame(width: 18)
                 Text(n.ssid).font(Lumen.font(14, bold: connected))
                     .foregroundStyle(connected ? Mocha.green : Mocha.text).lineLimit(1)
+                if n.known && !connected { Text("saved").font(Lumen.font(11)).foregroundStyle(Lumen.textDim.opacity(0.6)) }
                 Spacer()
                 ZStack {
-                    if wifi.joining == n.ssid { ProgressView().controlSize(.mini) }
+                    if wifi.joining == n.ssid { PixelSpinner() }
                     else if connected { Image(systemName: "checkmark").font(Lumen.font(12, bold: true)).foregroundStyle(Mocha.green) }
                 }.frame(width: 16)
                 Image(systemName: "lock.fill").font(Lumen.font(10)).foregroundStyle(Mocha.overlay0)
                     .opacity(n.secure ? 1 : 0).frame(width: 10)
             }
-            .padding(.leading, 28).padding(.trailing, 14).frame(height: Self.rowH)
+            .padding(.leading, 30).padding(.trailing, 12).frame(height: Self.rowH)
             .background(RowHover(active: connected))
             .contentShape(Rectangle())
             .onTapGesture {
@@ -340,6 +347,85 @@ struct RowHover: View {
             .padding(.horizontal, 6)
             .onHover { hover = $0 }
             .animation(.easeOut(duration: 0.1), value: hover)
+    }
+}
+
+/// Which network list is open in the control center: one at a time, so the panel stays compact.
+final class NetExpand: ObservableObject {
+    static let shared = NetExpand()
+    /// Remembered between launches ("cc.net.open": wifi, bt or unset).
+    @Published var open: String? = UserDefaults.standard.string(forKey: "cc.net.open") {
+        didSet { UserDefaults.standard.set(open, forKey: "cc.net.open") }
+    }
+    func toggle(_ id: String) { open = open == id ? nil : id }
+}
+
+/// Four-step pixel signal meter ("x" lit, "o" dim).
+enum PixelSignal {
+    static func bars(_ rssi: Int) -> Int { rssi > -55 ? 4 : rssi > -67 ? 3 : rssi > -78 ? 2 : 1 }
+    static func rows(_ n: Int) -> [String] {
+        (0..<7).map { y in (0..<4).map { b in y >= 6 - b * 2 ? (b < n ? "x." : "o.") : ".." }.joined() }
+    }
+}
+
+/// Eight-step pixel spinner (Lumen's busy icon). Only ticks while it is on screen.
+struct PixelSpinner: View {
+    var color: Color = Lumen.gold
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 0.09)) { t in
+            let step = Int(t.date.timeIntervalSinceReferenceDate / 0.09) % 8
+            Canvas { ctx, size in
+                for i in 0..<8 {
+                    let a = Double(i) / 8 * 2 * .pi, lit = ((step - i) % 8 + 8) % 8
+                    let r = CGRect(x: size.width / 2 + cos(a) * 5 - 1.5, y: size.height / 2 + sin(a) * 5 - 1.5, width: 3, height: 3)
+                    ctx.fill(Path(r), with: .color(color.opacity(max(0.15, 1 - Double(lit) / 6))))
+                }
+            }
+        }
+        .frame(width: 16, height: 16)
+    }
+}
+
+/// Header line of a network section: icon, name, one-line summary, caret, refresh/spinner,
+/// power switch. The whole line (except the switch) opens or closes the list.
+struct NetHeader<Icon: View>: View {
+    let title: String
+    let summary: String
+    let summaryColor: Color
+    let expanded: Bool
+    let powered: Bool
+    var busy = false
+    @ViewBuilder var icon: Icon
+    var onRefresh: (() -> Void)? = nil
+    let onToggle: () -> Void
+    let onExpand: () -> Void
+    @ViewState private var hover = false
+    var body: some View {
+        HStack(spacing: 8) {
+            HStack(spacing: 8) {
+                icon.frame(width: 18)
+                Text(title).font(Lumen.font(14, bold: true)).foregroundStyle(Lumen.textDim)
+                Text(summary).font(Lumen.font(13)).foregroundStyle(summaryColor).lineLimit(1)
+                Spacer(minLength: 4)
+                PixelSprite(rows: expanded ? BarSprites.caretUp : BarSprites.caretDown,
+                            colors: ["x": expanded ? Lumen.gold : Lumen.textDim])
+                    .opacity(powered ? 1 : 0)
+            }
+            .frame(maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .onTapGesture { if powered { onExpand() } }
+            ZStack {   // fixed slot so the header never shifts
+                if busy { PixelSpinner() }
+                else if let onRefresh {
+                    Image(systemName: "arrow.clockwise").font(.system(size: 11, weight: .bold)).foregroundStyle(Lumen.textDim)
+                        .frame(width: 18, height: 18).contentShape(Rectangle()).onTapGesture(perform: onRefresh)
+                }
+            }.frame(width: 18, height: 18)
+            ToggleSwitch(on: powered, action: onToggle)
+        }
+        .padding(.horizontal, 8).frame(height: 30)
+        .background(Rectangle().fill(hover && powered ? Lumen.hover : .clear))
+        .onHover { hover = $0 }
     }
 }
 

@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>New Tab</title>
+<!-- Lumen start page: Firefox's new tab and home page (see ../install.sh).
+     Everything is local: no network requests. Shortcuts and notes are kept in
+     this page's localStorage. -->
+<style>
+  :root {
+    --ink: #0d0821; --panel: #21183f; --panel-light: #2d2257;
+    --lavender: #b9a6ff; --shine: #e9e2ff; --violet: #6b4fd8;
+    --gold: #ffc857; --gold-shine: #fff1b8; --pink: #ff7ac6; --cyan: #5ee6ff;
+    --green: #7cf29a; --text: #f4efff; --dim: #cbbfff;
+    --pixel: "Silkscreen", monospace;
+    --mono: "CaskaydiaCove Nerd Font Mono", "CaskaydiaCove NFM", monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background-color: var(--ink);
+    /* faint pixel stars */
+    background-image:
+      radial-gradient(var(--panel-light) 1px, transparent 1.5px),
+      radial-gradient(#3a2775 1px, transparent 1.5px);
+    background-size: 46px 46px, 97px 97px;
+    background-position: 0 0, 23px 31px;
+    color: var(--text);
+    font: 15px/1.5 var(--mono);
+    display: flex; justify-content: center;
+    padding: 6vh 28px 40px;
+  }
+  main { width: min(1120px, 100%); display: grid; gap: 26px; align-content: start; }
+
+  /* Lumen pixel box: ink outline, coloured border, panel fill, title on the border */
+  .box {
+    position: relative; background: var(--panel);
+    border: 2px solid var(--violet);
+    box-shadow: 0 0 0 2px var(--ink), 4px 4px 0 2px var(--ink);
+    padding: 20px 18px 16px;
+  }
+  .box:focus-within, .box:hover { border-color: var(--gold); }
+  .box > h2 {
+    position: absolute; top: -11px; left: 12px; margin: 0; padding: 0 6px;
+    background: var(--ink); color: var(--lavender);
+    font: 12px/20px var(--pixel); letter-spacing: 1px; text-transform: uppercase;
+  }
+  .box:focus-within > h2, .box:hover > h2 { color: var(--gold); }
+
+  /* ---- top: clock ---- */
+  header { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; flex-wrap: wrap; }
+  .clock { font: 88px/0.9 var(--pixel); color: var(--gold); text-shadow: 4px 4px 0 var(--ink); white-space: nowrap; }
+  .clock .colon.off { visibility: hidden; }
+  .clock small { font-size: 34px; color: var(--gold-shine); margin-left: 10px; }
+  .when { text-align: right; }
+  .greet { font: 22px/1.3 var(--pixel); color: var(--shine); }
+  .date { color: var(--dim); font-size: 16px; }
+  .progress { color: var(--lavender); font-size: 13px; margin-top: 2px; }
+
+  /* ---- search ---- */
+  form.box { display: flex; align-items: center; gap: 12px; padding: 14px 16px; }
+  form.box .prompt { color: var(--gold); font: 18px var(--pixel); }
+  form input {
+    flex: 1; background: transparent; border: 0; outline: 0; color: var(--text);
+    font: 18px var(--mono); caret-color: var(--gold);
+  }
+  form input::placeholder { color: #8f80c8; }
+  .hint { color: #8f80c8; font-size: 12px; white-space: nowrap; }
+
+  /* ---- grid ---- */
+  .grid { display: grid; grid-template-columns: 1.35fr 1fr; gap: 26px; }
+  .side { display: grid; gap: 26px; align-content: start; }
+  @media (max-width: 860px) { .grid { grid-template-columns: 1fr; } }
+
+  /* shortcuts */
+  .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 14px; }
+  .tile {
+    position: relative; display: flex; flex-direction: column; align-items: center; gap: 8px;
+    padding: 14px 6px 10px; text-decoration: none; color: var(--text);
+    background: var(--panel-light); border: 2px solid var(--ink);
+    box-shadow: inset 0 2px 0 #3d2f73, 3px 3px 0 var(--ink);
+    transition: transform .08s ease-out;
+  }
+  .tile:hover, .tile:focus-visible { transform: translate(-2px, -2px); border-color: var(--gold); outline: 0; box-shadow: inset 0 2px 0 #3d2f73, 5px 5px 0 var(--ink); }
+  .tile .icon {
+    width: 44px; height: 44px; display: grid; place-items: center;
+    font: 22px var(--pixel); color: var(--ink);
+    box-shadow: 0 0 0 2px var(--ink), inset -4px -4px 0 rgba(0,0,0,.25), inset 4px 4px 0 rgba(255,255,255,.25);
+  }
+  .tile .name { font-size: 12px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tile .key { position: absolute; top: 4px; left: 6px; font: 10px var(--pixel); color: #8f80c8; }
+  .tile .del { display: none; position: absolute; top: 2px; right: 4px; color: var(--pink); font: 14px var(--pixel); cursor: pointer; }
+  .editing .tile .del { display: block; }
+  .editing .tile { border-style: dashed; border-color: var(--violet); }
+  .tools { display: flex; gap: 10px; margin-top: 14px; }
+  button, .add input {
+    font: 12px var(--pixel); color: var(--ink); background: var(--lavender);
+    border: 2px solid var(--ink); box-shadow: 2px 2px 0 var(--ink); padding: 4px 10px; cursor: pointer;
+  }
+  button:hover { background: var(--gold); }
+  .add { display: none; gap: 8px; margin-top: 12px; }
+  .add input { flex: 1; background: var(--ink); color: var(--text); font: 13px var(--mono); cursor: text; box-shadow: none; border-color: var(--violet); }
+  .editing .add { display: flex; }
+
+  /* calendar */
+  .cal-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+  .cal-head span { font: 14px var(--pixel); color: var(--shine); }
+  .cal-head button { padding: 0 8px; }
+  table { width: 100%; border-collapse: collapse; text-align: center; }
+  th { font: 11px var(--pixel); color: var(--lavender); padding: 4px 0; }
+  td { padding: 5px 0; color: var(--dim); }
+  td.out { color: #4c3f86; }
+  td.weekend { color: var(--lavender); }
+  td.today { color: var(--ink); background: var(--gold); box-shadow: 0 0 0 2px var(--ink); font-weight: bold; }
+
+  /* notes */
+  textarea {
+    width: 100%; min-height: 150px; resize: vertical; background: var(--ink); color: var(--text);
+    border: 2px solid var(--panel-light); outline: 0; padding: 10px; font: 14px/1.5 var(--mono);
+    caret-color: var(--gold);
+  }
+  textarea:focus { border-color: var(--violet); }
+  .saved { color: #8f80c8; font-size: 11px; text-align: right; margin-top: 4px; min-height: 16px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="clock" id="clock"></div>
+    <div class="when">
+      <div class="greet" id="greet"></div>
+      <div class="date" id="date"></div>
+      <div class="progress" id="progress"></div>
+    </div>
+  </header>
+
+  <form class="box" id="search" action="https://www.google.com/search" method="get" autocomplete="off">
+    <h2>search</h2>
+    <span class="prompt">&gt;</span>
+    <input name="q" id="q" placeholder="search Google, or type an address" autofocus>
+    <span class="hint">1-9 open a shortcut</span>
+  </form>
+
+  <div class="grid">
+    <section class="box" id="shortcuts">
+      <h2>shortcuts</h2>
+      <div class="tiles" id="tiles"></div>
+      <div class="add">
+        <input id="add-name" placeholder="name">
+        <input id="add-url" placeholder="address, e.g. github.com">
+        <button id="add-btn" type="button">add</button>
+      </div>
+      <div class="tools"><button id="edit" type="button">edit</button></div>
+    </section>
+
+    <div class="side">
+      <section class="box">
+        <h2>calendar</h2>
+        <div class="cal-head">
+          <button type="button" id="prev">&lt;</button>
+          <span id="month"></span>
+          <button type="button" id="next">&gt;</button>
+        </div>
+        <table id="cal"></table>
+      </section>
+
+      <section class="box">
+        <h2>notes</h2>
+        <textarea id="notes" placeholder="anything to remember..."></textarea>
+        <div class="saved" id="saved"></div>
+      </section>
+    </div>
+  </div>
+</main>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const store = {
+  get(k, d) { try { const v = localStorage.getItem("lumen." + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem("lumen." + k, JSON.stringify(v)); } catch (e) {} },
+};
+
+// ---- clock ----
+const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July",
+                "August", "September", "October", "November", "December"];
+function tick() {
+  const now = new Date();
+  const h = now.getHours() % 12 || 12;
+  const m = String(now.getMinutes()).padStart(2, "0");
+  const colon = now.getSeconds() % 2 ? "colon off" : "colon";
+  $("clock").innerHTML = `${h}<span class="${colon}">:</span>${m}<small>${now.getHours() < 12 ? "AM" : "PM"}</small>`;
+  const hr = now.getHours();
+  $("greet").textContent = hr < 5 ? "up late" : hr < 12 ? "good morning" : hr < 18 ? "good afternoon" : "good evening";
+  $("date").textContent = `${DAYS[now.getDay()]}, ${now.getDate()} ${MONTHS[now.getMonth()]} ${now.getFullYear()}`;
+  const start = new Date(now.getFullYear(), 0, 1);
+  const day = Math.floor((now - start) / 864e5) + 1;
+  const len = (new Date(now.getFullYear() + 1, 0, 1) - start) / 864e5;
+  const onejan = new Date(now.getFullYear(), 0, 1);
+  const week = Math.ceil(((now - onejan) / 864e5 + onejan.getDay() + 1) / 7);
+  $("progress").textContent = `week ${week} · day ${day}/${len} · ${Math.round(day / len * 100)}% of the year`;
+}
+tick();
+setInterval(tick, 1000);
+
+// ---- search: plain text -> Google, something that looks like an address -> go there ----
+$("search").addEventListener("submit", (e) => {
+  const q = $("q").value.trim();
+  if (!q) { e.preventDefault(); return; }
+  if (/^(https?:\/\/|file:\/\/)/i.test(q) || (/^[\w-]+(\.[\w-]+)+(:\d+)?(\/\S*)?$/.test(q) && !q.includes(" "))) {
+    e.preventDefault();
+    location.href = /^[a-z]+:\/\//i.test(q) ? q : "https://" + q;
+  }
+});
+
+// ---- shortcuts ----
+const COLORS = ["#ffc857", "#ff7ac6", "#5ee6ff", "#7cf29a", "#b9a6ff", "#ff9e5e", "#ff5d73", "#e9e2ff"];
+const DEFAULT_SHORTCUTS = [
+  { name: "YouTube", url: "https://www.youtube.com/" },
+  { name: "GitHub", url: "https://github.com/" },
+  { name: "Reddit", url: "https://www.reddit.com/" },
+  { name: "Wikipedia", url: "https://www.wikipedia.org/" },
+  { name: "Fedora", url: "https://fedoraproject.org/" },
+];
+let shortcuts = store.get("shortcuts", DEFAULT_SHORTCUTS);
+function colorFor(name) {
+  let h = 0;
+  for (const c of name) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return COLORS[h % COLORS.length];
+}
+function renderTiles() {
+  const box = $("tiles");
+  box.textContent = "";
+  shortcuts.forEach((s, i) => {
+    const a = document.createElement("a");
+    a.className = "tile"; a.href = s.url; a.title = s.url;
+    const icon = document.createElement("span");
+    icon.className = "icon"; icon.style.background = colorFor(s.name);
+    icon.textContent = s.name.trim().charAt(0).toUpperCase();
+    const name = document.createElement("span");
+    name.className = "name"; name.textContent = s.name;
+    a.append(icon, name);
+    if (i < 9) { const k = document.createElement("span"); k.className = "key"; k.textContent = i + 1; a.append(k); }
+    const del = document.createElement("span");
+    del.className = "del"; del.textContent = "x"; del.title = "remove";
+    del.addEventListener("click", (e) => {
+      e.preventDefault(); e.stopPropagation();
+      shortcuts.splice(i, 1); store.set("shortcuts", shortcuts); renderTiles();
+    });
+    a.append(del);
+    a.addEventListener("click", (e) => { if ($("shortcuts").classList.contains("editing")) e.preventDefault(); });
+    box.append(a);
+  });
+}
+renderTiles();
+$("edit").addEventListener("click", () => {
+  const on = $("shortcuts").classList.toggle("editing");
+  $("edit").textContent = on ? "done" : "edit";
+  if (on) $("add-name").focus();
+});
+function addShortcut() {
+  const name = $("add-name").value.trim();
+  let url = $("add-url").value.trim();
+  if (!name || !url) return;
+  if (!/^[a-z]+:\/\//i.test(url)) url = "https://" + url;
+  shortcuts.push({ name, url });
+  store.set("shortcuts", shortcuts);
+  $("add-name").value = ""; $("add-url").value = "";
+  renderTiles(); $("add-name").focus();
+}
+$("add-btn").addEventListener("click", addShortcut);
+$("add-url").addEventListener("keydown", (e) => { if (e.key === "Enter") addShortcut(); });
+
+// number keys open shortcuts while not typing
+document.addEventListener("keydown", (e) => {
+  const typing = ["INPUT", "TEXTAREA"].includes(document.activeElement.tagName) &&
+                 !(document.activeElement.id === "q" && $("q").value === "");
+  if (typing || e.ctrlKey || e.altKey || e.metaKey) return;
+  const n = parseInt(e.key, 10);
+  if (n >= 1 && n <= 9 && shortcuts[n - 1]) { e.preventDefault(); location.href = shortcuts[n - 1].url; }
+});
+
+// ---- calendar ----
+let shown = new Date(); shown.setDate(1);
+function renderCal() {
+  const today = new Date();
+  const y = shown.getFullYear(), m = shown.getMonth();
+  $("month").textContent = `${MONTHS[m].slice(0, 3)} ${y}`;
+  const first = (new Date(y, m, 1).getDay() + 6) % 7;          // Monday first
+  const days = new Date(y, m + 1, 0).getDate();
+  const prevDays = new Date(y, m, 0).getDate();
+  let html = "<tr>" + ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"].map(d => `<th>${d}</th>`).join("") + "</tr>";
+  for (let cell = 0; cell < 42; cell++) {
+    if (cell % 7 === 0) html += "<tr>";
+    const d = cell - first + 1;
+    let cls = "", label;
+    if (d < 1) { label = prevDays + d; cls = "out"; }
+    else if (d > days) { label = d - days; cls = "out"; }
+    else {
+      label = d;
+      if (cell % 7 >= 5) cls = "weekend";
+      if (d === today.getDate() && m === today.getMonth() && y === today.getFullYear()) cls = "today";
+    }
+    html += `<td class="${cls}">${label}</td>`;
+    if (cell % 7 === 6) html += "</tr>";
+    if (cell % 7 === 6 && d >= days) break;
+  }
+  $("cal").innerHTML = html;
+}
+$("prev").addEventListener("click", () => { shown.setMonth(shown.getMonth() - 1); renderCal(); });
+$("next").addEventListener("click", () => { shown.setMonth(shown.getMonth() + 1); renderCal(); });
+renderCal();
+
+// ---- notes ----
+$("notes").value = store.get("notes", "");
+let saveTimer = null;
+$("notes").addEventListener("input", () => {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    store.set("notes", $("notes").value);
+    $("saved").textContent = "saved " + new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  }, 400);
+});
+
+$("q").focus();
+</script>
+</body>
+</html>

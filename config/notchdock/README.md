@@ -8,6 +8,7 @@ Native SwiftUI replacement for SketchyBar and Apple's Dock, with a file shelf in
 - **Dock** (`Dock.swift`): pinned + running apps, magnification, auto-hide (reveal at bottom edge).
 - **Launcher** (`Launcher.swift`): ⌘Space (falls back to ⌥Space if Spotlight holds ⌘Space). Fuzzy app search ranked by use, calculator, built-in commands (yabai window actions, lock, sleep, dark mode…), clipboard history (`clip`), file search (`f name`), Google fallback.
 - **Notch shelf** (`Notch.swift`): drag files toward the notch to park them; drag back out, double-click to open.
+- **Toasts** (`LumenToasts.swift`): Lumen notification toasts top right. Reads the system banners through Accessibility, draws a toast instead and parks the banner window off-screen (Notification Center history is untouched). Turn off with `defaults write com.eric.notchdock showToasts -bool false`.
 - **Settings**: menu bar icon → Settings…
 
 ```bash
