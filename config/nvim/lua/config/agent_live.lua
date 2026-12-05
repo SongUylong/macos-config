@@ -11,6 +11,8 @@ local before = {} -- buf -> text as last seen (to find the newest change)
 local base = {}   -- buf -> text when the running task first met the file (to mark all its changes)
 local active = false
 local last_edit = 0
+local ns_pre = api.nvim_create_namespace("lumen_agent_preview")
+local pending_new = {} -- buf -> true: a file the agent is creating, shown before it exists on disk
 local last_line = {} -- buf -> line of its newest change (where to scroll when it is shown again)
 local last_win      -- the code window used last time
 local MAX_LINES = 20000
@@ -188,6 +190,97 @@ function M.peek(path)
   return true
 end
 
+-- where `old` (the text the agent is about to replace) sits in the buffer; its first and last
+-- lines may be parts of lines. Returns the first line number, or nil.
+local function find_block(buf, old)
+  local m = #old
+  while m > 1 and old[m] == "" do m = m - 1 end
+  if m == 0 or (m == 1 and old[1] == "") then return nil end
+  local lines = api.nvim_buf_get_lines(buf, 0, -1, false)
+  for i = 1, #lines - m + 1 do
+    local ok
+    if m == 1 then
+      ok = lines[i]:find(old[1], 1, true) ~= nil
+    else
+      ok = lines[i]:sub(-#old[1]) == old[1] or old[1] == ""
+      for j = 2, m - 1 do
+        if not ok then break end
+        ok = lines[i + j - 1] == old[j]
+      end
+      ok = ok and lines[i + m - 1]:sub(1, #old[m]) == old[m]
+    end
+    if ok then return i, m end
+  end
+end
+
+local function plus_lines(new, cap)
+  local virt = {}
+  if #new > 1 and new[#new] == "" then new = vim.list_slice(new, 1, #new - 1) end -- the text ended with a line break
+  for i = 1, math.min(#new, cap) do virt[#virt + 1] = { { "+ " .. new[i]:gsub("\t", "  "), "LumenAgentAdd" } } end
+  if #new > cap then virt[#virt + 1] = { { ("+ … %d more lines"):format(#new - cap), "LumenAgentAdd" } } end
+  return virt
+end
+
+local function drop(buf) -- remove a never-created file's buffer without closing its window
+  pending_new[buf] = nil
+  if not api.nvim_buf_is_valid(buf) then return end
+  api.nvim_buf_clear_namespace(buf, ns_pre, 0, -1)
+  if vim.fn.filereadable(api.nvim_buf_get_name(buf)) == 1 then return end
+  local ok = pcall(function() require("snacks").bufdelete({ buf = buf, force = true }) end)
+  if not ok and #vim.fn.win_findbuf(buf) == 0 then pcall(api.nvim_buf_delete, buf, { force = true }) end
+end
+
+-- The agent has started an edit that is not on disk yet: show what is coming, in place.
+--   existing file: jump to the lines being replaced (red) with the new text under them (green)
+--   new file:      open it right away with the text being written (green)
+-- Returns false when it was held back, so the caller can try again.
+function M.preview(path, diff)
+  local win = M.editor_win()
+  if not win then note("preview skipped (no code window): " .. path) return false end
+  if typing_in(win) then note("preview skipped (typing): " .. path) return false end
+  if vim.uv.now() - last_edit < HOLD_MS then note("preview held (recent edit): " .. path) return false end
+  local exists = vim.fn.filereadable(path) == 1
+  local buf = bring(path, win)
+  if not buf then return false end
+  if not exists then pending_new[buf] = true end
+  if active and base[buf] == nil then base[buf] = exists and (text_of(buf) or "") or "" end
+  api.nvim_buf_clear_namespace(buf, ns_pre, 0, -1)
+  if vim.b[buf]._agentic_inline_diff_owner then return true end -- the plugin is drawing its own preview (asking permission)
+  local new, old = diff and diff.new or {}, diff and diff.old or {}
+  if not exists then
+    local virt = #new > 0 and plus_lines(new, 150) or { { { "✦ the agent is writing this file…", "LumenAgentAdd" } } }
+    pcall(api.nvim_buf_set_extmark, buf, ns_pre, 0, 0, { virt_lines = virt })
+    note("preview new file " .. path .. " (" .. #new .. " lines)")
+    return true
+  end
+  local at, m = find_block(buf, old)
+  if not at then
+    if #old == 0 and #new > 0 then -- the whole file is being rewritten
+      pcall(api.nvim_buf_set_extmark, buf, ns_pre, 0, 0, { virt_lines = plus_lines(new, 60), virt_lines_above = true })
+      reveal(buf, 1)
+    end
+    note("preview " .. path .. " (place not found)")
+    return true
+  end
+  for l = at, at + m - 1 do
+    pcall(api.nvim_buf_set_extmark, buf, ns_pre, l - 1, 0, { line_hl_group = "LumenAgentDel", sign_text = "▎", sign_hl_group = "LumenAgentDelSign", priority = 210 })
+  end
+  if #new > 0 then pcall(api.nvim_buf_set_extmark, buf, ns_pre, at + m - 2, 0, { virt_lines = plus_lines(new, 60) }) end
+  reveal(buf, at)
+  note(("preview %s line %d (-%d +%d)"):format(path, at, m, #new))
+  return true
+end
+
+-- the edit failed or was refused: take the preview away again
+function M.cancel_preview(path)
+  for buf in pairs(pending_new) do
+    if api.nvim_buf_is_valid(buf) and api.nvim_buf_get_name(buf) == path then drop(buf) end
+  end
+  for _, buf in ipairs(api.nvim_list_bufs()) do
+    if api.nvim_buf_is_loaded(buf) and api.nvim_buf_get_name(buf) == path then api.nvim_buf_clear_namespace(buf, ns_pre, 0, -1) end
+  end
+end
+
 -- the agent finished writing `path`: show it with its changes marked
 function M.show(path)
   local win = M.editor_win()
@@ -195,6 +288,14 @@ function M.show(path)
   if typing_in(win) then return note("show skipped (typing): " .. path) end
   local buf, fresh = bring(path, win)
   if not buf then return end
+  api.nvim_buf_clear_namespace(buf, ns_pre, 0, -1)
+  if pending_new[buf] then -- it was opened before it existed: read it from disk now, all of it is new
+    pending_new[buf] = nil
+    api.nvim_buf_call(buf, function() vim.cmd("silent! edit!") end)
+    M.remember(buf)
+    base[buf] = ""
+    fresh = true
+  end
   note("show " .. path .. (fresh and " (opened)" or ""))
   if fresh then
     -- never seen before the edit: compare with the last committed version
@@ -245,8 +346,12 @@ function M.task_end()
   active = false
   base = {}
   last_line = {}
+  for buf in pairs(pending_new) do drop(buf) end
   for _, buf in ipairs(api.nvim_list_bufs()) do
-    if api.nvim_buf_is_valid(buf) then api.nvim_buf_clear_namespace(buf, ns, 0, -1) end
+    if api.nvim_buf_is_valid(buf) then
+      api.nvim_buf_clear_namespace(buf, ns, 0, -1)
+      api.nvim_buf_clear_namespace(buf, ns_pre, 0, -1)
+    end
   end
   note("task end")
 end
@@ -256,6 +361,8 @@ function M.setup()
     api.nvim_set_hl(0, "LumenAgentEdit", { bg = "#1a3a36" })
     api.nvim_set_hl(0, "LumenAgentEditSign", { fg = "#7cf29a", bold = true })
     api.nvim_set_hl(0, "LumenAgentDel", { bg = "#3a1530", fg = "#ff9aa8" })
+    api.nvim_set_hl(0, "LumenAgentDelSign", { fg = "#ff5d73", bold = true })
+    api.nvim_set_hl(0, "LumenAgentAdd", { bg = "#1a3a36", fg = "#b8f7c8" })
   end
   paint()
   for _, buf in ipairs(api.nvim_list_bufs()) do
@@ -267,7 +374,7 @@ function M.setup()
   api.nvim_create_autocmd("BufReadPost", { group = group, callback = function(ev) if not before[ev.buf] then M.remember(ev.buf) end end })
   api.nvim_create_autocmd("BufWritePost", { group = group, callback = function(ev) M.remember(ev.buf) end })
   api.nvim_create_autocmd("FileChangedShellPost", { group = group, callback = function(ev) vim.schedule(function() M.changed(ev.buf) end) end })
-  api.nvim_create_autocmd("BufWipeout", { group = group, callback = function(ev) before[ev.buf] = nil base[ev.buf] = nil last_line[ev.buf] = nil end })
+  api.nvim_create_autocmd("BufWipeout", { group = group, callback = function(ev) before[ev.buf] = nil base[ev.buf] = nil last_line[ev.buf] = nil pending_new[ev.buf] = nil end })
   api.nvim_create_user_command("AgentFollowLog", function()
     vim.notify(#M.log == 0 and "nothing followed yet" or table.concat(vim.list_slice(M.log, math.max(1, #M.log - 40)), "\n"), vim.log.levels.INFO, { title = "Agent follow log" })
   end, {})

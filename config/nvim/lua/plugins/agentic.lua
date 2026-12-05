@@ -195,19 +195,34 @@ function M.on_tool(msg)
   call.path = msg.file_path or call.path
   if id then calls[id] = call end
   if call.kind == "execute" and msg.status == "completed" then return M.after_shell() end
-  local path = abs(call.path)
-  if not path then return end
-  if msg.status == "failed" then return end
+  if not call.path or call.path == "" then return end
+  local path = vim.fn.fnamemodify(call.path, ":p")
+  local exists = vim.fn.filereadable(path) == 1
   local live = require("config.agent_live")
-  local done = msg.status == "completed"
+  call.diff = msg.diff or call.diff
+  if msg.status == "failed" then call.over = true return live.cancel_preview(path) end
   if READS[call.kind or ""] then
     -- if it was held back (you were typing, or an edit was just shown) the next update tries again
-    if not call.shown then call.shown = live.peek(path) end
-  elseif done then
+    if exists and not call.shown then call.shown = live.peek(path) end
+  elseif msg.status == "completed" then
+    call.over = true
+    if not exists then return live.cancel_preview(path) end
     M.edited[path] = true
     live.show(path)
-  elseif not call.shown then
-    call.shown = live.peek(path) -- the agent has started on this file: bring it up before the edit lands
+  elseif call.kind == "edit" then
+    -- the edit is on its way (not on disk yet): show it in the file now, and again as more of it arrives
+    local sig = call.diff and (#call.diff.new .. ":" .. #call.diff.old) or "-"
+    if call.sig == sig then return end
+    local function try()
+      if call.over or call.sig == sig then return true end
+      if live.preview(path, call.diff) then call.sig = sig return true end
+    end
+    if not try() and not call.retry then
+      call.retry = true
+      vim.defer_fn(function() call.retry = nil try() end, 1300)
+    end
+  elseif exists and not call.shown then
+    call.shown = live.peek(path)
   end
 end
 
