@@ -122,9 +122,12 @@ final class LauncherModel: ObservableObject {
         }
 
         if q.isEmpty {
-            // Favourites: most launched apps, then a few commands.
-            let top = apps.sorted { (launchCounts[$0.name] ?? 0) > (launchCounts[$1.name] ?? 0) }.prefix(6)
-            results = top.map(appItem) + commands().prefix(4); return
+            // Lumen's launcher opens on the full app grid: most launched first, the rest by name.
+            let all = apps.sorted {
+                let a = launchCounts[$0.name] ?? 0, b = launchCounts[$1.name] ?? 0
+                return a != b ? a > b : $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
+            }
+            results = all.map(appItem); return
         }
 
         if let v = Calc.evaluate(q) {
@@ -443,7 +446,7 @@ struct LauncherView: View {
         }
         .padding(14)
         .frame(width: 760, height: 540)
-        .background(PixelFrame(unit: 3))
+        .background(PixelFrame(unit: 3, fillOpacity: 1))
         .scaleEffect(model.shown ? 1 : 0.97)
         .opacity(model.shown ? 1 : 0)
         .frame(width: 800, height: 580)   // room for the scale animation

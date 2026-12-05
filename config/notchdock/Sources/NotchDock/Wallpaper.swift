@@ -24,6 +24,7 @@ final class WallpaperController {
         let layer: CAMetalLayer
         let displayID: CGDirectDisplayID
         var covered = false
+        var mostlyCovered = false
         var drawn = false
         init(window: NSWindow, layer: CAMetalLayer, displayID: CGDirectDisplayID) {
             self.window = window; self.layer = layer; self.displayID = displayID
@@ -136,11 +137,24 @@ final class WallpaperController {
                 let i = r.intersection(bounds)
                 if !i.isNull { area += i.width * i.height }
             }
+            // Hidden (asleep, locked, occluded): stop. Mostly covered by windows: keep moving slowly,
+            // because translucent terminals and the gaps between tiles still show the scene.
             s.covered = dark || !s.window.occlusionState.contains(.visible)
-                || area >= Self.coveredFraction * bounds.width * bounds.height
+            s.mostlyCovered = area >= Self.coveredFraction * bounds.width * bounds.height
             if (was && !s.covered) || !s.drawn { draw(s) }   // one fresh frame when it comes back into view
+            if was != s.covered || ProcessInfo.processInfo.environment["WALL_DEBUG"] != nil {
+                Self.log("display \(s.displayID): covered=\(s.covered) mostly=\(s.mostlyCovered) dark=\(dark) visible=\(s.window.occlusionState.contains(.visible)) area=\(Int(area)) of \(Int(bounds.width * bounds.height)) windows=\(windows.count)")
+            }
         }
         if surfaces.contains(where: { !$0.covered }) { startTimer() } else { stopTimer() }
+    }
+
+    /// State changes go to ~/.cache/notchdock/wallpaper.log (same folder as the Wi-Fi debug log).
+    static func log(_ msg: String) {
+        let url = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".cache/notchdock/wallpaper.log")
+        let line = "\(Date()) \(msg)\n"
+        if let h = try? FileHandle(forWritingTo: url) { h.seekToEndOfFile(); h.write(line.data(using: .utf8)!); try? h.close() }
+        else { try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true); try? line.write(to: url, atomically: true, encoding: .utf8) }
     }
 
     /// On-screen normal windows (layer 0) of other apps, in global top-left coordinates.
@@ -152,6 +166,7 @@ final class WallpaperController {
             guard (w[kCGWindowLayer as String] as? Int) == 0,
                   (w[kCGWindowOwnerPID as String] as? pid_t) != me,
                   (w[kCGWindowAlpha as String] as? Double ?? 1) > 0.05,
+                  (w[kCGWindowOwnerName as String] as? String) != "Edges",   // outline overlays doubled every window's area
                   let b = w[kCGWindowBounds as String] as? [String: Any],
                   let r = CGRect(dictionaryRepresentation: b as CFDictionary),
                   r.width > 60, r.height > 60 else { continue }
@@ -169,7 +184,8 @@ final class WallpaperController {
     // MARK: frames
 
     private func startTimer() {
-        let fps = Self.onBattery() ? Self.frameRate / 2 : Self.frameRate
+        let open = surfaces.contains { !$0.covered && !$0.mostlyCovered }
+        let fps = !open ? 8 : Self.onBattery() ? Self.frameRate / 2 : Self.frameRate
         if timer != nil, fps == timerFPS { return }
         stopTimer()
         timerFPS = fps

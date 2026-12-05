@@ -18,7 +18,7 @@
 		<string>radius=16</string>
 		<string>active_color=0xffffc857</string>
 		<string>inactive_color=0xff3a2d6e</string>
-		<string>inactive=off</string>
+		<string>inactive=on</string>
 		<string>ignore=Telegram</string>
 	</array>
 	<key>RunAtLoad</key>

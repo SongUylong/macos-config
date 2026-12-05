@@ -63,11 +63,12 @@ final class DockModel: ObservableObject {
         if let app = NSRunningApplication.runningApplications(withBundleIdentifier: item.id).first {
             if app.isActive { app.hide() } else {
                 app.unhide()
-                app.activate()
-                // Reopen a window if the app has none (like the real Dock).
-                if let url = item.url {
-                    NSWorkspace.shared.openApplication(at: url, configuration: .init())
-                }
+                // Through NSWorkspace: activate() from a background (accessory) app is often ignored
+                // by macOS, and this also reopens a window if the app has none (like the real Dock).
+                let cfg = NSWorkspace.OpenConfiguration()
+                cfg.activates = true
+                if let url = item.url { NSWorkspace.shared.openApplication(at: url, configuration: cfg) }
+                else { app.activate(options: [.activateAllWindows]) }
             }
         } else if let url = item.url {
             NSWorkspace.shared.openApplication(at: url, configuration: .init())
@@ -126,11 +127,11 @@ struct DockView: View {
         VStack(spacing: 0) {
             Spacer(minLength: 0)
             HStack(alignment: .bottom, spacing: spacing) {
-                DockSlot(size: size, scale: scale(at: c.apps), label: "Apps", showLabel: hoveredID == Self.appsID) {
+                DockSlot(size: size, scale: scale(at: c.apps), label: "Apps", showLabel: hoveredID == Self.appsID,
+                         action: { (NSApp.delegate as? AppDelegate)?.launcher?.toggle() }) {
                     AppsGridSprite(color: Lumen.text, size: size)
                 }
                 .onHover { hoveredID = $0 ? Self.appsID : (hoveredID == Self.appsID ? nil : hoveredID) }
-                .onTapGesture { (NSApp.delegate as? AppDelegate)?.launcher?.toggle() }
                 separator
                 ForEach(Array(model.items.enumerated()), id: \.element.id) { index, item in
                     if index > 0, !item.isPinned, model.items[index - 1].isPinned { separator }
@@ -177,6 +178,9 @@ struct DockSlot<Content: View>: View {
     var front = false
     var lift: CGFloat = 0
     var bright = false
+    /// Click action. Handled by the press gesture below: a zero-distance drag gesture next to a
+    /// separate onTapGesture swallowed the taps, so clicks on dock icons did nothing.
+    var action: () -> Void = {}
     @ViewBuilder var content: Content
     @ViewState private var pressed = false
 
@@ -200,9 +204,12 @@ struct DockSlot<Content: View>: View {
         }
         .frame(width: size)
         .contentShape(Rectangle())
-        .simultaneousGesture(DragGesture(minimumDistance: 0)
+        .gesture(DragGesture(minimumDistance: 0)
             .onChanged { _ in if !pressed { pressed = true } }
-            .onEnded { _ in pressed = false })
+            .onEnded { v in
+                pressed = false
+                if abs(v.translation.width) < 12, abs(v.translation.height) < 12 { action() }
+            })
     }
 }
 
@@ -219,12 +226,12 @@ struct DockIcon: View {
 
     var body: some View {
         DockSlot(size: size, scale: scale, label: item.name, showLabel: showLabel,
-                 running: item.isRunning, front: isFront, lift: bounce ? 14 : 0, bright: dropTarget) {
+                 running: item.isRunning, front: isFront, lift: bounce ? 14 : 0, bright: dropTarget,
+                 action: {
+                     if !item.isRunning { startBounce(3) }
+                     model.open(item)
+                 }) {
             ChunkyIcon(image: item.icon, key: item.id, size: size)
-        }
-        .onTapGesture {
-            if !item.isRunning { startBounce(3) }
-            model.open(item)
         }
         .onDrop(of: [.fileURL], isTargeted: $dropTarget) { providers in
             loadURLs(providers) { model.openFiles($0, with: item) }
@@ -312,10 +319,10 @@ struct TrashIcon: View {
     @ViewState private var dropTarget = false
 
     var body: some View {
-        DockSlot(size: size, scale: scale, label: "Trash", showLabel: showLabel, bright: dropTarget) {
+        DockSlot(size: size, scale: scale, label: "Trash", showLabel: showLabel, bright: dropTarget,
+                 action: { trash.open() }) {
             ChunkyIcon(image: trash.icon, key: trash.isFull ? "trash-full" : "trash-empty", size: size)
         }
-        .onTapGesture { trash.open() }
         .onDrop(of: [.fileURL], isTargeted: $dropTarget) { providers in
             loadURLs(providers) { trash.moveToTrash($0) }
             return true
