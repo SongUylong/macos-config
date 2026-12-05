@@ -27,6 +27,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var keyboardGuard: KeyboardGuard?
     var settingsWindow: NSWindow?
     var statusItem: NSStatusItem?
+    var volumeHUD: VolumeHUDController?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Accessibility calls into a hung app wait 6 s each by default. Menus and the bar make
@@ -46,6 +47,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         keyboardGuard = KeyboardGuard(settings: settings)
         launcher = LauncherController()
         switcher = SwitcherController()
+        volumeHUD = VolumeHUDController()
         setupStatusItem()
         NotificationCenter.default.addObserver(
             self, selector: #selector(screensChanged),
