@@ -239,6 +239,64 @@ func paintOverlay(_ c: CGContext, size: CGSize, frozen: CGImage, dim: CGImage, s
     }
 }
 
+/// Only the small moving parts (frame, size label, crosshair, hint). The live overlay shows the
+/// screen images as GPU layers and repaints just this on each mouse move.
+func paintHud(_ c: CGContext, size: CGSize, scale: CGFloat, state: OverlayState) {
+    c.setShouldAntialias(false)
+    if let r = state.sel, r.width > 0, r.height > 0 {
+        paintFrame(c, r)
+        paintLabel(c, r, size, scale: scale)
+    } else if let p = state.cursor {
+        paintCrosshair(c, p, size)
+        paintHint(c, size)
+    }
+}
+
+/// The frozen screen, its dimmed copy and the undimmed selection, as layers: moving the
+/// selection only moves a mask, nothing is redrawn.
+final class ImageView: NSView {
+    let dimLayer = CALayer(), selLayer = CALayer(), hole = CALayer()
+    init(frame: NSRect, frozen: CGImage, dim: CGImage) {
+        super.init(frame: frame)
+        let root = CALayer()
+        layer = root
+        wantsLayer = true
+        for (l, img) in [(root, frozen), (dimLayer, dim), (selLayer, frozen)] {
+            l.contents = img
+            l.contentsGravity = .resize
+            l.magnificationFilter = .nearest
+            l.minificationFilter = .nearest
+            l.frame = CGRect(origin: .zero, size: frame.size)
+            l.actions = ["position": NSNull(), "bounds": NSNull(), "hidden": NSNull(), "contents": NSNull()]
+        }
+        hole.backgroundColor = CGColor(gray: 0, alpha: 1)
+        hole.actions = ["position": NSNull(), "bounds": NSNull(), "frame": NSNull()]
+        selLayer.mask = hole
+        selLayer.isHidden = true
+        root.addSublayer(dimLayer)
+        root.addSublayer(selLayer)
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    /// `r` has a top-left origin, like the overlay's own coordinates.
+    func select(_ r: CGRect?) {
+        CATransaction.begin(); CATransaction.setDisableActions(true)
+        if let r, r.width > 0, r.height > 0 {
+            hole.frame = CGRect(x: r.minX, y: bounds.height - r.maxY, width: r.width, height: r.height)
+            selLayer.isHidden = false
+        } else { selLayer.isHidden = true }
+        CATransaction.commit()
+    }
+
+    /// The dimming slides in over the plain frozen screen: 140 ms, ease out.
+    func fadeIn() {
+        let a = CABasicAnimation(keyPath: "opacity")
+        a.fromValue = 0; a.toValue = 1; a.duration = 0.14
+        a.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        dimLayer.add(a, forKey: "fade")
+    }
+}
+
 /// Chunky gold crosshair with an ink outline and an open centre (33 x 33, hot spot 16,16).
 func paintCursor(_ c: CGContext) {
     let size: CGFloat = 33, mid: CGFloat = 16
@@ -300,49 +358,38 @@ final class OverlayWindow: NSWindow {
 final class OverlayView: NSView {
     let shot: Shot
     let frozen: CGImage
-    let dim: CGImage
+    let images: ImageView
     let scale: CGFloat
     let cursor = pixelCursor()
-    var state = OverlayState(fade: 0)
+    var state = OverlayState(fade: 1) { didSet { images.select(state.sel) } }
     var anchor: CGPoint?
     var pressed = false
-    var fadeStart: CFTimeInterval = 0
-    var fader: Timer?
 
     init(shot: Shot, frame: NSRect, frozen: CGImage) {
         self.shot = shot
         self.frozen = frozen
-        self.dim = dimmed(frozen)
+        self.images = ImageView(frame: frame, frozen: frozen, dim: dimmed(frozen))
         self.scale = CGFloat(frozen.width) / frame.width
         super.init(frame: frame)
+        wantsLayer = true
+        layerContentsRedrawPolicy = .onSetNeedsDisplay
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeAlways, .inVisibleRect, .cursorUpdate],
                                        owner: self, userInfo: nil))
     }
     required init?(coder: NSCoder) { fatalError() }
 
     override var isFlipped: Bool { true }
-    override var isOpaque: Bool { true }
+    override var isOpaque: Bool { false }
     override var acceptsFirstResponder: Bool { true }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override func resetCursorRects() { addCursorRect(bounds, cursor: cursor) }
     override func cursorUpdate(with event: NSEvent) { cursor.set() }
 
-    // Appear as the plain frozen screen (identical to what was there) and let
-    // the dimming slide in, so opening is a soft fade, not a jump. 140 ms, OutCubic.
-    func startFade() {
-        fadeStart = CACurrentMediaTime()
-        fader = Timer.scheduledTimer(withTimeInterval: 1.0 / 60, repeats: true) { [weak self] t in
-            guard let self else { t.invalidate(); return }
-            let x = min(1, (CACurrentMediaTime() - self.fadeStart) / 0.140)
-            self.state.fade = CGFloat(1 - pow(1 - x, 3))
-            self.needsDisplay = true
-            if x >= 1 { t.invalidate(); self.fader = nil }
-        }
-    }
+    func startFade() { images.fadeIn() }
 
     override func draw(_ dirtyRect: NSRect) {
         guard let c = NSGraphicsContext.current?.cgContext else { return }
-        paintOverlay(c, size: bounds.size, frozen: frozen, dim: dim, scale: scale, state: state)
+        paintHud(c, size: bounds.size, scale: scale, state: state)
     }
 
     func point(_ e: NSEvent) -> CGPoint {
@@ -480,7 +527,10 @@ func run() -> Int32 {
         win.acceptsMouseMovedEvents = true
         win.title = "Lumen Shot"
         let view = OverlayView(shot: shot, frame: NSRect(origin: .zero, size: screen.frame.size), frozen: shots[i])
-        win.contentView = view
+        let box = NSView(frame: view.frame)
+        box.addSubview(view.images)
+        box.addSubview(view)
+        win.contentView = box
         win.setFrame(screen.frame, display: true)
         shot.overlays.append(view)
         win.orderFrontRegardless()
