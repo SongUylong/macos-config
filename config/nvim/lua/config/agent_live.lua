@@ -80,6 +80,8 @@ function M.show(path, anchor)
       api.nvim_win_set_buf(win, buf)
     end
     vim.cmd("silent! checktime " .. buf) -- reload -> FileChangedShellPost -> M.changed
+    -- when the text was already reloaded (or written through Neovim), compare it here
+    vim.schedule(function() if api.nvim_buf_is_valid(buf) then M.changed(buf) end end)
     return
   end
   local win = M.editor_win()
@@ -88,6 +90,18 @@ function M.show(path, anchor)
   buf = api.nvim_win_get_buf(win)
   M.remember(buf)
   -- a file opened fresh has no "before": mark the text the agent wrote, when we know it
+  if not anchor or anchor == "" then
+    local rel = vim.fn.fnamemodify(path, ":.")
+    local head = vim.fn.systemlist({ "git", "show", "HEAD:./" .. rel })
+    local old = vim.v.shell_error == 0 and (table.concat(head, "\n") .. "\n") or ""
+    local hunks = vim.diff(old, text_of(buf) or "", { result_type = "indices" })
+    if type(hunks) == "table" and #hunks > 0 and #hunks < 200 then
+      for _, h in ipairs(hunks) do flash(buf, math.max(1, h[3]), math.max(1, h[3] + math.max(h[4], 1) - 1)) end
+      reveal(buf, math.max(1, hunks[1][3]))
+      fade(buf)
+    end
+    return
+  end
   local first = anchor and anchor:match("[^\n]+")
   if first and #first > 3 then
     local lines = api.nvim_buf_get_lines(buf, 0, -1, false)

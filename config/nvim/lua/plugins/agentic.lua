@@ -95,6 +95,7 @@ end
 function M.chat_header(_, st) last.chat = st or last.chat return "%{%v:lua.LumenAgentBar('chat')%}" end
 function M.input_header(_, st) last.input = st or last.input return "%{%v:lua.LumenAgentBar('input')%}" end
 
+M.edited = {}
 _G.LumenAgent = M
 
 return {
@@ -109,6 +110,28 @@ return {
         },
         windows = { position = "right", width = "40%", input = { height = 8 } },
         headers = { chat = M.chat_header, input = M.input_header },
+        -- @ files and / commands come through blink (the completion menu the rest of Neovim
+        -- uses); the plugin's own popup was being covered by it.
+        file_picker = { enabled = true, auto_trigger = false },
+        slash_commands = { auto_trigger = false },
+        hooks = {
+          -- Follow the agent: every file it edits opens in the code window, the view moves to
+          -- the change and the changed lines light up (lua/config/agent_live.lua).
+          on_file_edit = function(data)
+            M.edited[data.filepath] = true
+            vim.schedule(function() pcall(require("config.agent_live").show, data.filepath) end)
+          end,
+          on_prompt_submit = function() M.edited = {} end,
+          on_response_complete = function()
+            local files = vim.tbl_keys(M.edited)
+            if #files < 2 then return end
+            table.sort(files)
+            local names = vim.tbl_map(function(f) return "  " .. vim.fn.fnamemodify(f, ":~:.") end, files)
+            -- the list also goes to the quickfix list: ]q and [q step through the changed files
+            vim.fn.setqflist({}, "r", { title = "Agent changed", items = vim.tbl_map(function(f) return { filename = f, lnum = 1, text = "changed by the agent" } end, files) })
+            vim.notify(#files .. " files changed:\n" .. table.concat(names, "\n") .. "\nReview (󰊢) shows them all · ]q / [q step through", vim.log.levels.INFO, { title = "Agent finished" })
+          end,
+        },
         diff_preview = { enabled = true, layout = "inline" }, -- proposed edits drawn inside the file
         chat_icons = { user = " ", agent = "󰚩 " },
         message_icons = { thinking = "󰌵", finished = "✔", stopped = "■", error = "✗" },
@@ -151,6 +174,44 @@ return {
       { ",D", function() require("agentic").add_buffer_diagnostics() end, desc = "Send this file's problems to the chat" },
       { ",w", function() vim.cmd("Neotree show left") M.toggle() end, desc = "Zed layout: files | code | agent" },
     },
+  },
+  {
+    -- @ (files) and / (commands) in the message box, through blink
+    "saghen/blink.cmp",
+    optional = true,
+    opts = function(_, opts)
+      local function clean(_, items)
+        for _, item in ipairs(items) do
+          if item.labelDetails then item.labelDetails.detail = nil end
+        end
+        return items
+      end
+      opts.sources = opts.sources or {}
+      opts.sources.per_filetype = opts.sources.per_filetype or {}
+      opts.sources.per_filetype.AgenticInput = { "agentic_slash", "agentic_at" }
+      opts.sources.providers = opts.sources.providers or {}
+      opts.sources.providers.agentic_slash = {
+        module = "blink.cmp.sources.complete_func",
+        name = "AgenticSlash",
+        enabled = function()
+          local cursor = vim.api.nvim_win_get_cursor(0)
+          if cursor[1] ~= 1 then return false end
+          return vim.api.nvim_get_current_line():sub(1, cursor[2]):match("^/[^%s]*$") ~= nil
+        end,
+        opts = { complete_func = function() return "v:lua.require'agentic.acp.slash_commands'.complete_func" end },
+        transform_items = clean,
+      }
+      opts.sources.providers.agentic_at = {
+        module = "blink.cmp.sources.complete_func",
+        name = "AgenticAt",
+        enabled = function()
+          local before = vim.api.nvim_get_current_line():sub(1, vim.api.nvim_win_get_cursor(0)[2])
+          return (before:match("^@[^%s]*$") or before:match("[%s]@[^%s]*$")) ~= nil
+        end,
+        opts = { complete_func = function() return "v:lua.require'agentic.ui.file_picker'.complete_func" end },
+        transform_items = clean,
+      }
+    end,
   },
   {
     "MeanderingProgrammer/render-markdown.nvim",

@@ -1,5 +1,4 @@
--- The bottom panel: a shell terminal and Claude Code side by side under the code,
--- the way VS Code shows its terminal and Copilot chat.
+-- Ctrl+`: a shell terminal under the code. Only the terminal; the agent panel is Ctrl+.
 local M = {}
 local HEIGHT = 0.36
 
@@ -30,24 +29,15 @@ function M.open()
     end
   end
   vim.schedule(function()
-    if not claude_open() then
-      require("lazy").load({ plugins = { "claudecode.nvim" } })
-      require("claudecode.terminal").open()
+    if shell_open() then
+      vim.api.nvim_set_current_win(term.win)
+      vim.cmd("startinsert")
     end
-    vim.schedule(function()
-      local buf = require("claudecode.terminal").get_active_terminal_bufnr()
-      local win = buf and vim.fn.bufwinid(buf) or -1
-      if win ~= -1 then
-        vim.api.nvim_set_current_win(win)
-        vim.cmd("startinsert")
-      end
-    end)
   end)
 end
 
 function M.close()
   vim.cmd("stopinsert")
-  if claude_open() then pcall(function() require("claudecode.terminal").close() end) end
   if shell_open() then pcall(function() term:hide() end) end
   -- anything left at the bottom that is still a terminal (a stray one) is hidden too
   for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
@@ -60,7 +50,7 @@ function M.close()
 end
 
 function M.toggle()
-  if shell_open() or claude_open() then M.close() else M.open() end
+  if shell_open() then M.close() else M.open() end
 end
 
 return M

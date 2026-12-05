@@ -1,6 +1,6 @@
 -- Terminal agents (the older setup, kept as a fallback): Claude Code and Codex running as
 -- their own terminal programs inside Neovim. The main agent panel is lua/plugins/agentic.lua.
---   Space a c  Claude terminal     Space a x  Codex terminal     Ctrl+`  shell + Claude terminal
+--   Space a c  Claude terminal     Space a x  Codex terminal     Ctrl+`  shell terminal only
 --   ,a / ,d  accept / reject an edit proposed by the Claude terminal
 --   ,r  review all changes   ,q  close review   ,n ,p  next / previous change   ,h preview   ,u undo
 local function claude_toggle() vim.cmd("ClaudeCode") end
