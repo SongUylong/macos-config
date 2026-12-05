@@ -51,7 +51,12 @@ local press = {
 }
 
 function _G.LumenAgentClick(id)
-  local what = ({ "mode", "effort", "model", "options", "agent", "send", "chats", "new", "hide" })[id]
+  local what = ({ "mode", "effort", "model", "options", "agent", "send", "chats", "new", "hide", "follow" })[id]
+  if what == "follow" then
+    M.follow = not M.follow
+    vim.notify(M.follow and "Following the agent: files it touches open in the editor" or "Follow is off", vim.log.levels.INFO, { title = "Agent" })
+    return vim.cmd("redrawstatus!")
+  end
   local win = vim.fn.getmousepos().winid
   if win ~= 0 and vim.api.nvim_win_is_valid(win) then pcall(vim.api.nvim_set_current_win, win) end
   vim.cmd("stopinsert")
@@ -89,7 +94,7 @@ function _G.LumenAgentBar(kind)
     local who = short(st and st:get_provider_name()) or "Agent"
     local used = st and st:get_context_used()
     return spread("%#LumenAgentTitle#󰚩 " .. who .. "%#LumenAgentDim#" .. (used and ("  " .. used .. " used") or ""),
-      chip(7, "󰋚", "LumenChipDim") .. chip(8, "+", "LumenChipDim") .. chip(4, "⋯", "LumenChipDim") .. chip(9, "✕", "LumenChipDim"))
+      chip(10, "󰓾", M.follow and "LumenChipGo" or "LumenChipDim") .. chip(7, "󰋚", "LumenChipDim") .. chip(8, "+", "LumenChipDim") .. chip(4, "⋯", "LumenChipDim") .. chip(9, "✕", "LumenChipDim"))
   end
   local who = short(st and st:get_provider_name()) or "the agent"
   local mode, effort, model = st and st:get_mode_name(), st and st:get_thought_level_name(), st and st:get_model_name()
@@ -110,6 +115,57 @@ function M.chat_header(_, st) last.chat = st or last.chat return "%{%v:lua.Lumen
 function M.input_header(_, st) last.input = st or last.input return "%{%v:lua.LumenAgentBar('input')%}" end
 
 M.edited = {}
+
+-- Follow the agent, like Zed's follow button: whatever file the agent is reading or editing
+-- is brought into the code window; edits light up when they land. The 󰓾 chip in the panel
+-- title turns it off and on. It never moves a window you are typing in.
+if M.follow == nil then M.follow = true end
+local calls = {} -- tool call id -> { kind, path }
+local READS = { read = true, search = true, fetch = true, think = true }
+
+local function abs(path)
+  if not path or path == "" then return nil end
+  path = vim.fn.fnamemodify(path, ":p")
+  return vim.fn.filereadable(path) == 1 and path or nil
+end
+
+function M.on_tool(msg)
+  if not M.follow or type(msg) ~= "table" then return end
+  local id = msg.tool_call_id or msg.toolCallId
+  local call = id and calls[id] or {}
+  call.kind = msg.kind or call.kind
+  call.path = msg.file_path or call.path
+  if id then calls[id] = call end
+  local path = abs(call.path)
+  if not path then return end
+  local live = require("config.agent_live")
+  local done = msg.status == "completed"
+  if READS[call.kind or ""] then
+    if not call.shown then call.shown = true live.peek(path) end
+  elseif done then
+    M.edited[path] = true
+    live.show(path)
+  elseif not call.shown then
+    call.shown = true
+    live.peek(path) -- the agent has started on this file: bring it up before the edit lands
+  end
+end
+
+-- Files changed by shell commands never show up as an edit. When the agent finishes, ask git
+-- what changed since the message was sent and treat those the same way.
+local function changed_since(t0)
+  local out = vim.fn.systemlist({ "git", "status", "--porcelain", "-uall" })
+  if vim.v.shell_error ~= 0 then return {} end
+  local root = vim.fn.systemlist({ "git", "rev-parse", "--show-toplevel" })[1] or vim.fn.getcwd()
+  local files = {}
+  for _, line in ipairs(out) do
+    local rel = line:sub(4):gsub("^.* %-> ", ""):gsub('^"(.*)"$', "%1")
+    local path = root .. "/" .. rel
+    local st = vim.uv.fs_stat(path)
+    if st and st.type == "file" and st.mtime.sec >= t0 then files[#files + 1] = path end
+  end
+  return files
+end
 
 -- The agent should know what you are looking at, as in Zed:
 --   * the file in the code window is attached to the message you are about to write
@@ -187,13 +243,16 @@ return {
         hooks = {
           -- Follow the agent: every file it edits opens in the code window, the view moves to
           -- the change and the changed lines light up (lua/config/agent_live.lua).
-          on_file_edit = function(data)
-            M.edited[data.filepath] = true
-            vim.schedule(function() pcall(require("config.agent_live").show, data.filepath) end)
-          end,
-          on_prompt_submit = function() M.edited = {} M.attached = {} end,
+          on_file_edit = function(data) M.edited[data.filepath] = true end,
+          on_prompt_submit = function() M.edited = {} M.attached = {} M.sent_at = os.time() end,
           before_first_prompt = function() return M.first_prompt_context() end,
           on_response_complete = function()
+            for _, path in ipairs(changed_since(M.sent_at or os.time())) do
+              if not M.edited[path] then
+                M.edited[path] = true
+                if M.follow then pcall(require("config.agent_live").show, path) end
+              end
+            end
             local files = vim.tbl_keys(M.edited)
             if #files < 2 then return end
             table.sort(files)
@@ -218,6 +277,19 @@ return {
         return notify(msg, ...)
       end
       require("agentic").setup(opts)
+      -- every tool call the agent makes passes through here (start and finish)
+      local SM = require("agentic.session_manager")
+      for _, name in ipairs({ "_on_tool_call", "_on_tool_call_update" }) do
+        local orig = SM[name]
+        if type(orig) == "function" and not SM["_lumen" .. name] then
+          SM["_lumen" .. name] = true
+          SM[name] = function(self, msg, replaying, ...)
+            local r = orig(self, msg, replaying, ...)
+            if not replaying then vim.schedule(function() pcall(M.on_tool, msg) end) end
+            return r
+          end
+        end
+      end
     end,
     init = function()
       vim.api.nvim_create_autocmd("User", { pattern = "VeryLazy", once = true, callback = function() M.track() end })

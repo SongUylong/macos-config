@@ -76,7 +76,7 @@ function M.show(path, anchor)
   local buf = vim.fn.bufnr(path)
   if buf ~= -1 and api.nvim_buf_is_loaded(buf) then
     local win = M.editor_win()
-    if win and #vim.fn.win_findbuf(buf) == 0 and not (win == api.nvim_get_current_win() and vim.fn.mode():match("^[iR]")) then
+    if win and api.nvim_win_get_buf(win) ~= buf and not (win == api.nvim_get_current_win() and vim.fn.mode():match("^[iR]")) then
       api.nvim_win_set_buf(win, buf)
     end
     vim.cmd("silent! checktime " .. buf) -- reload -> FileChangedShellPost -> M.changed
@@ -114,6 +114,20 @@ function M.show(path, anchor)
         break
       end
     end
+  end
+end
+
+-- the agent is looking at `path`: bring it into the code window, nothing more
+function M.peek(path)
+  local win = M.editor_win()
+  if not win or (win == api.nvim_get_current_win() and vim.fn.mode():match("^[iR]")) then return end
+  if api.nvim_buf_get_name(api.nvim_win_get_buf(win)) == path then return end
+  local buf = vim.fn.bufnr(path)
+  if buf ~= -1 and api.nvim_buf_is_loaded(buf) then
+    api.nvim_win_set_buf(win, buf)
+  else
+    api.nvim_win_call(win, function() vim.cmd("silent! edit " .. vim.fn.fnameescape(path)) end)
+    M.remember(api.nvim_win_get_buf(win))
   end
 end
 
