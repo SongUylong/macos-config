@@ -35,6 +35,66 @@ function M.toggle()
   require("agentic").toggle({ auto_add_to_context = false })
 end
 
+-- Zed-style panel headers. The chips are clickable: each one presses the panel's own key
+-- (mode = Shift+Tab, effort = \t, model = \m, options = \o) in the window that was clicked.
+local press = {
+  mode = "<S-Tab>", effort = "<localleader>t", model = "<localleader>m", options = "<localleader>o",
+  agent = "<localleader>s", send = "<CR>", chats = "<localleader>l",
+}
+
+function _G.LumenAgentClick(id)
+  local what = ({ "mode", "effort", "model", "options", "agent", "send", "chats", "new", "hide" })[id]
+  local win = vim.fn.getmousepos().winid
+  if win ~= 0 and vim.api.nvim_win_is_valid(win) then pcall(vim.api.nvim_set_current_win, win) end
+  vim.cmd("stopinsert")
+  vim.schedule(function()
+    if what == "new" then return require("agentic").new_session_with_provider({ auto_add_to_context = false }) end
+    if what == "hide" then return require("agentic").close() end
+    local keys = vim.api.nvim_replace_termcodes(press[what], true, false, true)
+    vim.api.nvim_feedkeys(keys, "m", false)
+  end)
+end
+
+local function chip(id, label, hl)
+  return ("%%#%s#%%%d@v:lua.LumenAgentClick@ %s %%X%%#Normal# "):format(hl or "LumenChip", id, (label:gsub("%%", "%%%%")))
+end
+
+local function short(name)
+  if not name then return nil end
+  return (name:gsub(" ACP", ""):gsub(" Agent", ""))
+end
+
+-- The plugin centres whatever a header returns. To get Zed's "title left, buttons right" the
+-- header is an expression that pads itself to the full width of its window.
+local last = {}
+
+local function spread(left, right)
+  local win = vim.g.statusline_winid or vim.api.nvim_get_current_win()
+  local function width(t) return vim.api.nvim_eval_statusline(t, { winid = win, use_winbar = true }).width end
+  local pad = vim.api.nvim_win_get_width(win) - width(left) - width(right) - 2
+  return "%#Normal#" .. left .. "%#Normal#" .. string.rep(" ", math.max(1, pad)) .. right
+end
+
+function _G.LumenAgentBar(kind)
+  local st = last[kind]
+  if kind == "chat" then
+    local who = short(st and st:get_provider_name()) or "Agent"
+    local used = st and st:get_context_used()
+    return spread("%#LumenAgentTitle#󰚩 " .. who .. "%#LumenAgentDim#" .. (used and ("  " .. used .. " used") or ""),
+      chip(7, "󰋚", "LumenChipDim") .. chip(8, "", "LumenChipDim") .. chip(4, "⋯", "LumenChipDim") .. chip(9, "✕", "LumenChipDim"))
+  end
+  local who = short(st and st:get_provider_name()) or "the agent"
+  local mode, effort, model = st and st:get_mode_name(), st and st:get_thought_level_name(), st and st:get_model_name()
+  local right = ""
+  if mode then right = right .. chip(1, mode .. " ▾") end
+  if effort then right = right .. chip(2, effort .. " ▾") end
+  if model then right = right .. chip(3, model .. " ▾") end
+  return spread("%#LumenAgentDim#Message " .. who .. " · @ file · / command", right .. chip(6, "➤", "LumenChipGo"))
+end
+
+function M.chat_header(_, st) last.chat = st or last.chat return "%{%v:lua.LumenAgentBar('chat')%}" end
+function M.input_header(_, st) last.input = st or last.input return "%{%v:lua.LumenAgentBar('input')%}" end
+
 _G.LumenAgent = M
 
 return {
@@ -48,6 +108,7 @@ return {
           ["codex-acp"] = { command = adapter("codex-acp") or "codex-acp" },
         },
         windows = { position = "right", width = "40%", input = { height = 8 } },
+        headers = { chat = M.chat_header, input = M.input_header },
         diff_preview = { enabled = true, layout = "inline" }, -- proposed edits drawn inside the file
         chat_icons = { user = " ", agent = "󰚩 " },
         message_icons = { thinking = "󰌵", finished = "✔", stopped = "■", error = "✗" },
@@ -57,7 +118,12 @@ return {
     init = function()
       local function paint()
         local set = vim.api.nvim_set_hl
-        set(0, "AgenticTitle", { bg = "#2d2257", fg = "#ffc857", bold = true })
+        set(0, "AgenticTitle", { bg = "NONE", fg = "#ffc857", bold = true })
+        set(0, "LumenAgentTitle", { bg = "NONE", fg = "#f4efff", bold = true })
+        set(0, "LumenAgentDim", { bg = "NONE", fg = "#6b5aa8" })
+        set(0, "LumenChip", { bg = "#2d2257", fg = "#f4efff" })
+        set(0, "LumenChipDim", { bg = "#21183f", fg = "#b9a6ff" })
+        set(0, "LumenChipGo", { bg = "#ffc857", fg = "#0d0821", bold = true })
         set(0, "AgenticDiffAdd", { bg = "#12332f" })
         set(0, "AgenticDiffDelete", { bg = "#3a1530" })
         set(0, "AgenticDiffAddWord", { bg = "#1f5c4a", bold = true })

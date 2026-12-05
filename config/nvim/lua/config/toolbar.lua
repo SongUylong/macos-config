@@ -1,6 +1,6 @@
--- A clickable toolbar above every code window:
---   [ Agent ] [ Claude ] [ Codex ] [ Fix problems ]   [ < ] [ > ] [ Preview ] [ Undo ]   [ Review ]
--- Agent shows / hides the chat panel (lua/plugins/agentic.lua); Claude and Codex start a new chat.
+-- The header above every code window, as in Zed: the file's path as breadcrumbs on the left
+-- and small clickable icons on the right:
+--   previous change · next change · preview · undo · fix problems · review all changes · Agent
 local M = {}
 
 local function in_clicked_window(fn)
@@ -59,14 +59,19 @@ function _G.LumenBar()
     out[#out + 1] = btn(ACCEPT) .. btn(DISCARD) .. "%="
     return table.concat(out)
   end
-  -- With a chat open beside it the code window is narrow: keep every button, icons only.
+  -- Zed's editor header: where you are on the left, small icon buttons on the right.
   local w = vim.api.nvim_win_get_width(win)
-  local compact = w < 96
-  if w < 44 then return btn(2, true) .. btn(3, true) .. "%=" .. btn(9, true) end
-  for _, id in ipairs({ 1, 2, 3, 4 }) do out[#out + 1] = btn(id, compact and id ~= 2 and id ~= 3) end
-  out[#out + 1] = "%#LumenBar# "
-  for id = 5, 8 do out[#out + 1] = btn(id, compact) end
-  out[#out + 1] = "%=" .. btn(9, compact)
+  local name = vim.api.nvim_buf_get_name(buf)
+  local crumb = name == "" and "[new file]" or vim.fn.fnamemodify(name, ":~:.")
+  local dir, file = crumb:match("^(.*)/([^/]+)$")
+  local room = math.max(10, w - 34)
+  if dir and #crumb > room then dir = "…" .. dir:sub(-math.max(1, room - #file - 2)) end
+  local esc = function(t) return (t:gsub("%%", "%%%%")) end
+  out[#out + 1] = "%<"
+  if dir then out[#out + 1] = "%#LumenCrumbDim#" .. esc(dir):gsub("/", " › ") .. " › " end
+  out[#out + 1] = "%#LumenCrumb#" .. esc(file or crumb) .. (vim.bo[buf].modified and " ●" or "") .. "%#LumenBar#%="
+  if w >= 60 then for id = 5, 8 do out[#out + 1] = btn(id, true) end end
+  out[#out + 1] = btn(4, true) .. btn(9, true) .. btn(1, w < 80)
   return table.concat(out)
 end
 
@@ -75,6 +80,8 @@ local function paint()
   set(0, "LumenBar", { bg = "NONE", fg = "#6b5aa8" })
   set(0, "LumenBarTitle", { bg = "NONE", fg = "#ffc857", bold = true })
   set(0, "LumenBtn", { bg = "#2d2257", fg = "#f4efff" })
+  set(0, "LumenCrumb", { bg = "NONE", fg = "#f4efff", bold = true })
+  set(0, "LumenCrumbDim", { bg = "NONE", fg = "#6b5aa8" })
   set(0, "LumenBtnDim", { bg = "#21183f", fg = "#b9a6ff" })
   set(0, "LumenBtnGo", { bg = "#7cf29a", fg = "#0d0821", bold = true })
   set(0, "LumenBtnNo", { bg = "#ff5d73", fg = "#0d0821", bold = true })
