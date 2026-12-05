@@ -1,0 +1,32 @@
+# Lumen theme for Ghostty / cmux (same palette as kitty/lumen.conf)
+font-family = "CaskaydiaCove Nerd Font Mono"
+font-size = 16
+background = 140d2b
+foreground = f4efff
+cursor-color = ffc857
+cursor-text = 140d2b
+selection-background = 6b4fd8
+selection-foreground = ffffff
+palette = 0=#2d2257
+palette = 1=#ff5d73
+palette = 2=#7cf29a
+palette = 3=#ffc857
+palette = 4=#8b7cff
+palette = 5=#ff7ac6
+palette = 6=#5ee6ff
+palette = 7=#cbbfff
+palette = 8=#6b5aa8
+palette = 9=#ff8a9b
+palette = 10=#a6f7b9
+palette = 11=#ffe08f
+palette = 12=#b9a6ff
+palette = 13=#ffa3d8
+palette = 14=#9af0ff
+palette = 15=#f4efff
+background-opacity = 0.85
+window-padding-x = 14
+window-padding-y = 12
+macos-option-as-alt = left
+window-decoration = false
+cursor-style = block
+cursor-style-blink = false

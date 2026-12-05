@@ -1,0 +1,242 @@
+#!/bin/bash
+
+export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+
+CONFIG_DIR="${CONFIG_DIR:-$HOME/.config/sketchybar}"
+PLUGIN_DIR="$CONFIG_DIR/plugins"
+source "$CONFIG_DIR/colors.sh"
+
+##### Bar #####
+sketchybar --bar \
+  position=top height=38 \
+  color=$BAR_COLOR blur_radius=30 \
+  margin=8 y_offset=4 corner_radius=12 \
+  border_width=1 border_color=$SURFACE1 \
+  padding_left=6 padding_right=6 \
+  shadow=on sticky=on topmost=off
+
+##### Defaults (shared pill style) #####
+default=(
+  updates=when_shown
+  padding_left=3
+  padding_right=3
+  icon.font="CaskaydiaCove Nerd Font:Bold:14.0"
+  label.font="SF Pro:Semibold:13.0"
+  icon.color=$TEXT
+  label.color=$TEXT
+  icon.padding_left=10
+  icon.padding_right=5
+  label.padding_left=0
+  label.padding_right=10
+  background.color=$PILL_COLOR
+  background.corner_radius=9
+  background.height=26
+  background.drawing=on
+)
+sketchybar --default "${default[@]}"
+
+# Rebuild from scratch so the order is always right
+sketchybar --remove '/.*/'
+
+# Helper: a pill item  →  pill <name> <position> [extra sketchybar props...]
+pill() { local n=$1 p=$2; shift 2; sketchybar --add item "$n" "$p" --set "$n" "$@"; }
+# Helper: transparent segment inside a bracket
+seg()  { local n=$1 p=$2; shift 2; sketchybar --add item "$n" "$p" --set "$n" background.drawing=off "$@"; }
+group(){ local n=$1; shift; sketchybar --add bracket "$n" "$@" --set "$n" \
+          background.color=$PILL_COLOR background.corner_radius=9 background.height=26 background.drawing=on; }
+
+#################### LEFT ####################
+
+pill kanika left icon="" icon.color=$MAUVE label="Potato" label.color=$MAUVE \
+  updates=on
+
+# Spaces (first 5)
+SPACE_COUNT=5
+spaces_raw=""
+for _ in 1 2 3 4 5; do
+  spaces_raw=$(yabai -m query --spaces 2>/dev/null | jq -r --argjson n "$SPACE_COUNT" \
+    '.[] | select(.index <= $n) | "\(.index) \(.display)"')
+  [ -n "$spaces_raw" ] && break
+  sleep 0.3
+done
+
+# Each space = one pill (bracket) holding: [number] [app] [app] [app] ...
+# Icons are filled in by update_workspace_icons.sh. The active space shows
+# every app at full size; inactive spaces collapse to their front app + "+N".
+MAX_APPS=6
+while IFS=" " read -r sid display_id; do
+  [ -z "$sid" ] && continue
+  focus="yabai -m space --focus $sid"
+  sketchybar --add item "space.$sid" left --set "space.$sid" \
+    display="$display_id" updates=on background.drawing=off \
+    icon="$sid" icon.font="SF Pro:Bold:12.0" icon.color=$SUBTEXT \
+    icon.padding_left=14 icon.padding_right=8 \
+    label.drawing=off label.font="SF Pro:Bold:10.0" \
+    label.padding_left=4 label.padding_right=18 \
+    click_script="$focus"
+  members=("space.$sid")
+  for k in $(seq 1 $MAX_APPS); do
+    sketchybar --add item "space.$sid.$k" left --set "space.$sid.$k" \
+      display="$display_id" updates=on drawing=off background.drawing=off \
+      icon="" icon.width=22 icon.padding_left=5 icon.padding_right=5 \
+      icon.background.drawing=on icon.background.color=0x00000000 \
+      icon.background.image.drawing=on icon.background.image.scale=0.6 \
+      label.drawing=off padding_left=0 padding_right=0 \
+      click_script="$focus"
+    members+=("space.$sid.$k")
+  done
+  sketchybar --add bracket "space_bg.$sid" "${members[@]}" --set "space_bg.$sid" \
+    background.color=$PILL_COLOR background.corner_radius=14 \
+    background.height=30 background.drawing=on \
+    background.border_color=$ACCENT background.border_width=0
+  # small gap between space pills
+  sketchybar --add item "space_gap.$sid" left --set "space_gap.$sid" \
+    width=6 background.drawing=off icon.drawing=off label.drawing=off
+done <<< "$spaces_raw"
+
+"$PLUGIN_DIR/extract_app_icons.sh" &
+"$PLUGIN_DIR/update_workspace_icons.sh"
+
+# Front app name (event driven, no polling)
+pill front_app left \
+  icon.drawing=off \
+  label.padding_left=10 \
+  label.color=$LAVENDER \
+  background.drawing=off \
+  updates=on \
+  script="$PLUGIN_DIR/front_app.sh"
+sketchybar --subscribe front_app front_app_switched
+
+#################### RIGHT (rightmost first) ####################
+
+pill clock right icon="󰥔" icon.color=$PEACH \
+  update_freq=15 updates=on script="$PLUGIN_DIR/clock.sh" \
+  click_script="open -a Calendar"
+
+pill battery right update_freq=60 script="$PLUGIN_DIR/battery.sh"
+sketchybar --subscribe battery system_woke power_source_change
+
+# Keep awake (click = toggle caffeinate)
+pill caffeinate right label.drawing=off icon.padding_left=10 icon.padding_right=10 \
+  icon.font="CaskaydiaCove Nerd Font:Bold:15.0" updates=on script="$PLUGIN_DIR/caffeinate.sh"
+sketchybar --subscribe caffeinate mouse.clicked system_woke
+
+##### Dropdowns (click the icon, like Bluetooth) #####
+g() { printf "$1"; }   # glyphs are written as byte escapes so they can't get lost
+G_GAUGE=$(g '\357\203\244');   G_SPARK=$(g '\363\260\231\264')
+G_CPU=$(g '\357\222\274');     G_RAM=$(g '\363\260\215\233');  G_TEMP=$(g '\363\260\224\217')
+G_DISK=$(g '\363\260\213\212'); G_BOLT=$(g '\363\261\220\213'); G_FLASH=$(g '\363\260\211\201')
+G_5H=$(g '\363\260\224\237');  G_WK=$(g '\363\260\203\255');   G_RESET=$(g '\363\260\221\220')
+G_CLOCK=$(g '\363\260\245\224')
+
+dropdown() {   # dropdown <toggle name> <icon> <color>
+  pill "$1" right icon="$2" icon.color=$3 label.drawing=off \
+    icon.font="CaskaydiaCove Nerd Font:Bold:15.0" icon.padding_left=10 icon.padding_right=10 \
+    updates=on script="$PLUGIN_DIR/expander.sh" \
+    popup.align=right popup.y_offset=8 popup.height=30 \
+    popup.background.color=$BASE popup.background.corner_radius=12 \
+    popup.background.border_width=1 popup.background.border_color=$SURFACE1 \
+    popup.background.shadow.drawing=on popup.blur_radius=20
+  sketchybar --subscribe "$1" mouse.clicked
+}
+row() {        # row <name> <parent> <glyph> <title> <glyph color> [extra props]
+  local n=$1 p=$2 gl=$3 t=$4 c=$5; shift 5
+  sketchybar --add item "$n" "popup.$p" --set "$n" background.drawing=off \
+    icon="$gl  $t" icon.color=$c icon.font="CaskaydiaCove Nerd Font:Regular:12.0" \
+    icon.width=104 icon.padding_left=18 icon.padding_right=0 \
+    label.font="SF Pro:Semibold:13.0" label.color=$TEXT \
+    label.width=200 label.align=left label.padding_left=0 label.padding_right=16 "$@"
+}
+header() {     # header <name> <parent> <image> <scale> <title>
+  sketchybar --add item "$1" "popup.$2" --set "$1" \
+    width=322 padding_left=8 padding_right=8 \
+    background.drawing=on background.color=$SURFACE0 background.corner_radius=8 background.height=26 \
+    icon="" icon.width=22 icon.padding_left=10 icon.padding_right=0 \
+    icon.background.drawing=on icon.background.image="$3" icon.background.image.scale=$4 \
+    icon.background.color=0x00000000 \
+    label="$5" label.font="SF Pro:Bold:13.0" label.color=$TEXT label.padding_left=8 label.padding_right=12 \
+    click_script="SENDER=mouse.clicked $PLUGIN_DIR/ai_usage.sh"
+}
+divider() {    # divider <name> <parent>
+  sketchybar --add item "$1" "popup.$2" --set "$1" width=344 padding_left=14 \
+    icon.drawing=off label.drawing=off background.drawing=on \
+    background.height=1 background.color=$SURFACE0 background.corner_radius=0
+}
+
+# ---- Controls: volume, mic, Wi-Fi, Bluetooth ----
+sketchybar --add event controls_refresh
+dropdown controls_toggle "$(g '\363\260\225\276')" $TEXT
+sketchybar --subscribe controls_toggle mouse.scrolled
+CC="$PLUGIN_DIR/controls.sh"
+row cc_vol  controls_toggle "" "Volume"    $BLUE  click_script="$CC vol_click" \
+  updates=on update_freq=30 script="$CC"
+row cc_mic  controls_toggle "" "Mic"       $GREEN click_script="$CC mic_click" \
+  script="$CC"
+row cc_wifi controls_toggle "" "Wi-Fi"     $GREEN \
+  click_script="open 'x-apple.systempreferences:com.apple.preference.network?Wi-Fi'; NAME=controls_toggle SENDER=mouse.clicked $PLUGIN_DIR/expander.sh"
+row cc_bt   controls_toggle "" "Bluetooth" $BLUE \
+  click_script="open 'x-apple.systempreferences:com.apple.preferences.Bluetooth'; NAME=controls_toggle SENDER=mouse.clicked $PLUGIN_DIR/expander.sh"
+for i in 1 2 3 4; do
+  row cc_bt$i controls_toggle "" "" $SUBTEXT drawing=off icon.width=66 icon.padding_left=38 \
+    icon.font="CaskaydiaCove Nerd Font:Regular:13.0" label.width=254 \
+    label.font="SF Pro:Regular:12.0" label.color=$SUBTEXT
+done
+# wider title column so "Bluetooth" does not run into its value
+sketchybar --set cc_vol icon.width=120 --set cc_mic icon.width=120 --set cc_wifi icon.width=120 --set cc_bt icon.width=120
+sketchybar --subscribe cc_vol volume_change mouse.scrolled wifi_change system_woke controls_refresh
+sketchybar --subscribe cc_mic mouse.scrolled
+
+# ---- System monitor ----
+sketchybar --add event stats_refresh
+dropdown stats_toggle "$G_GAUGE" $GREEN
+row cpu    stats_toggle "$G_CPU"   "CPU"     $GREEN label.width=80 label.align=right update_freq=5 updates=on script="$PLUGIN_DIR/cpu.sh" \
+  click_script="open -a 'Activity Monitor'"
+row ram    stats_toggle "$G_RAM"   "Memory"  $TEAL   label.width=80 label.align=right update_freq=10 script="$PLUGIN_DIR/ram.sh"
+row temp   stats_toggle "$G_TEMP"  "Temp"    $PEACH  label.width=80 label.align=right update_freq=10 script="$PLUGIN_DIR/temp.sh"
+row disk   stats_toggle "$G_DISK"  "Disk free" $YELLOW label.width=80 label.align=right update_freq=120 script="$PLUGIN_DIR/disk.sh"
+row pw_in  stats_toggle "$G_BOLT"  "Charger" $GREEN  label.width=80 label.align=right update_freq=10 script="$PLUGIN_DIR/power.sh"
+row pw_use stats_toggle "$G_FLASH" "Power draw" $PEACH label.width=80 label.align=right
+sketchybar --subscribe pw_in system_woke power_source_change \
+  --subscribe cpu stats_refresh --subscribe ram stats_refresh --subscribe temp stats_refresh \
+  --subscribe disk stats_refresh --subscribe pw_in stats_refresh
+
+# ---- AI usage ----
+sketchybar --add event ai_refresh
+dropdown ai_toggle "$G_SPARK" $MAUVE
+header  ai_h_claude ai_toggle app.com.anthropic.claudefordesktop 0.55 "Claude Personal"
+row     ai_c5 ai_toggle "$G_5H" "5-hour"  $SUBTEXT
+row     ai_c7 ai_toggle "$G_WK" "Weekly"  $SUBTEXT
+header  ai_h_claudew ai_toggle app.com.anthropic.claudefordesktop 0.55 "Claude Company"
+row     ai_w5 ai_toggle "$G_5H" "5-hour"  $SUBTEXT
+row     ai_w7 ai_toggle "$G_WK" "Weekly"  $SUBTEXT
+header  ai_h_codex ai_toggle "$CONFIG_DIR/app_icons/Codex_ai.png" 0.31 "Codex"
+row     ai_x5 ai_toggle "$G_5H" "5-hour"  $SUBTEXT
+row     ai_x7 ai_toggle "$G_WK" "Weekly"  $SUBTEXT
+row     ai_xreset ai_toggle "$G_RESET" "Resets" $TEAL
+for i in 1 2 3 4; do   # one row per free reset credit, with its deadline
+  row ai_xr$i ai_toggle "" "" $SUBTEXT drawing=off icon.width=66 icon.padding_left=38 \
+    icon.font="SF Pro:Semibold:11.0" label.width=238 \
+    label.font="SF Pro:Regular:12.0" label.color=$TEXT
+done
+row     ai_footer ai_toggle "$G_CLOCK" "Updated" $OVERLAY0 \
+  label.font="SF Pro:Medium:11.0" label.color=$OVERLAY0 label.align=right \
+  updates=on update_freq=300 script="$PLUGIN_DIR/ai_usage.sh" \
+  click_script="SENDER=mouse.clicked $PLUGIN_DIR/ai_usage.sh"
+sketchybar --subscribe ai_footer ai_refresh system_woke
+row     ai_dash ai_toggle "$(g '\363\260\217\214')" "Dashboard" $BLUE \
+  label="localhost:3100" label.font="SF Pro:Medium:12.0" label.color=$BLUE label.align=right \
+  click_script="open 'http://localhost:3100/'; NAME=ai_toggle SENDER=mouse.clicked $PLUGIN_DIR/expander.sh"
+
+# ---- Now playing (any app, via media-control): click = play/pause, right-click = next ----
+sketchybar --add event media_update
+pill media right drawing=off icon.padding_left=8 icon.padding_right=6 \
+  updates=on update_freq=60 script="$PLUGIN_DIR/media.sh"
+sketchybar --subscribe media media_update mouse.clicked system_woke
+nohup "$PLUGIN_DIR/media_stream.sh" >/dev/null 2>&1 &
+
+NAME=stats_toggle "$PLUGIN_DIR/expander.sh" init
+NAME=ai_toggle    "$PLUGIN_DIR/expander.sh" init
+NAME=controls_toggle "$PLUGIN_DIR/expander.sh" init
+"$CC" forced
+
+sketchybar --update

@@ -1,0 +1,253 @@
+{
+  "material-icon-theme.hidesExplorerArrows": true,
+  "editor.hover.above": true,
+  "workbench.tree.renderIndentGuides": "none",
+  "workbench.sideBar.location": "left",
+  "workbench.editor.showTabs": "single",
+  "workbench.startupEditor": "none",
+  "workbench.tips.enabled": false,
+  "workbench.colorCustomizations": {
+    "editorSuggestWidget.selectedBackground": "#231739",
+    "sideBar.background": "#191521"
+  },
+  "editor.minimap.enabled": false,
+  "editor.guides.indentation": false,
+  "editor.renderWhitespace": "none",
+  "editor.renderLineHighlight": "none",
+  "editor.matchBrackets": "never",
+  "editor.lightbulb.enabled": "off",
+  "editor.hover.enabled": "off",
+  "editor.showFoldingControls": "never",
+  "editor.scrollbar.horizontal": "hidden",
+  "editor.scrollbar.vertical": "hidden",
+  "editor.overviewRulerBorder": false,
+  "editor.cursorBlinking": "expand",
+  "editor.cursorSmoothCaretAnimation": "on",
+  "editor.tabSize": 2,
+  "editor.detectIndentation": false,
+  "editor.fontFamily": "CaskaydiaCove Nerd Font Mono",
+  "editor.fontSize": 18,
+  "editor.fontLigatures": true,
+  "editor.lineHeight": 2.2,
+  "editor.foldingImportsByDefault": false,
+  "editor.unfoldOnClickAfterEndOfLine": false,
+  "explorer.confirmDragAndDrop": false,
+  "explorer.confirmDelete": false,
+  "explorer.compactFolders": false,
+  "git.decorations.enabled": false,
+  "scm.diffDecorations": "none",
+  "files.insertFinalNewline": true,
+  "extensions.ignoreRecommendations": true,
+  "editor.formatOnSave": true,
+  "terminal.integrated.fontFamily": "CaskaydiaCove Nerd Font Mono",
+  "terminal.integrated.tabs.enabled": false,
+  "terminal.integrated.lineHeight": 1.5,
+  "terminal.integrated.fontSize": 14,
+  "terminal.integrated.env.osx": {
+    "FIG_NEW_SESSION": "1"
+  },
+  "window.titleBarStyle": "native",
+  "vim.easymotion": true,
+  "vim.incsearch": true,
+  "vim.foldfix": true,
+  "editor.lineNumbers": "relative",
+  "vim.smartRelativeLine": true,
+  "vim.useSystemClipboard": true,
+  "vim.useCtrlKeys": true,
+  "vim.hlsearch": true,
+  "vim.leader": "<space>",
+  "vscode-neovim.neovimExecutablePaths.darwin": "/opt/homebrew/bin/nvim",
+  "vscode-neovim.neovimClean": false,
+  "vim.handleKeys": {
+    "<C-f>": false,
+    "<C-e>": false,
+    "<C-b>": false,
+    "<C-d>": false,
+    ":": true
+  },
+  "vim.statusBarColorControl": false,
+  "vim.normalModeKeyBindingsNonRecursive": [
+    {
+      "before": [
+        "<leader>",
+        "e"
+      ],
+      "commands": [
+        "workbench.action.toggleSidebarVisibility"
+      ]
+    },
+    {
+      "before": [
+        "<leader>",
+        "f"
+      ],
+      "commands": [
+        "workbench.action.quickOpen"
+      ]
+    },
+    {
+      "before": [
+        "<leader>",
+        "l"
+      ],
+      "commands": [
+        "workbench.action.splitEditorRight"
+      ]
+    }
+  ],
+  "extensions.experimental.affinity": {
+    "vscodevim.vim": 1,
+    "asvetliakov.vscode-neovim": 1
+  },
+  "[typescriptreact]": {
+    "editor.defaultFormatter": "esbenp.prettier-vscode"
+  },
+  "[jsonc]": {
+    "editor.defaultFormatter": "esbenp.prettier-vscode"
+  },
+  "editor.wordWrap": "on",
+  "editor.defaultFormatter": "esbenp.prettier-vscode",
+  "terminal.integrated.env.linux": {},
+  "editor.smoothScrolling": true,
+  "github.copilot.enable": {
+    "*": false,
+    "plaintext": false,
+    "markdown": false,
+    "scminput": false
+  },
+  "git.autofetch": true,
+  "explorer.confirmPasteNative": false,
+  "liveServer.settings.donotShowInfoMsg": true,
+  "liveServer.settings.donotVerifyTags": true,
+  "vscode_custom_css.imports": [
+    "file:////Users/eric/.vscode/extensions/gental.smoothui-1.1.5/css.css",
+    "file:////Users/eric/.vscode/extensions/gental.smoothui-1.1.5/js.js"
+  ],
+  "animations.Enabled": true,
+  "animations.Install-Method": "Custom CSS and JS",
+  "[php]": {
+    "editor.defaultFormatter": "DEVSENSE.phptools-vscode"
+  },
+  "redhat.telemetry.enabled": true,
+  "docker.extension.enableComposeLanguageServer": false,
+  "terminal.integrated.automationProfile.windows": {},
+  "github.copilot.nextEditSuggestions.enabled": true,
+  "remote.defaultExtensionsIfInstalledLocally": [
+    "GitHub.copilot",
+    "GitHub.copilot-chat",
+    "GitHub.vscode-pull-request-github"
+  ],
+  "workbench.settings.applyToAllProfiles": [],
+  "chat.editor.fontFamily": "CaskaydiaCove Nerd Font",
+  "diffEditor.codeLens": true,
+  "workbench.iconTheme": "material-icon-theme",
+  "workbench.editor.enablePreview": false,
+  "javascript.updateImportsOnFileMove.enabled": "always",
+  "[csharp]": {
+    "editor.defaultFormatter": "ms-dotnettools.csharp"
+  },
+  "explorer.fileNesting.patterns": {
+    "*.ts": "${capture}.js",
+    "*.js": "${capture}.js.map, ${capture}.min.js, ${capture}.d.ts",
+    "*.jsx": "${capture}.js",
+    "*.tsx": "${capture}.ts",
+    "tsconfig.json": "tsconfig.*.json",
+    "package.json": "package-lock.json, yarn.lock, pnpm-lock.yaml, bun.lockb, bun.lock",
+    "pubspec.yaml": "pubspec.lock,pubspec_overrides.yaml,.packages,.flutter-plugins,.flutter-plugins-dependencies,.metadata",
+    "*.dart": "${capture}.g.dart",
+    "*.sqlite": "${capture}.${extname}-*",
+    "*.db": "${capture}.${extname}-*",
+    "*.sqlite3": "${capture}.${extname}-*",
+    "*.db3": "${capture}.${extname}-*",
+    "*.sdb": "${capture}.${extname}-*",
+    "*.s3db": "${capture}.${extname}-*"
+  },
+  "remote.portsAttributes": {
+    "3000": {
+      "protocol": "https"
+    }
+  },
+  "mssql.connectionGroups": [
+    {
+      "name": "ROOT",
+      "id": "52392717-6C3C-409C-A50E-F8BAB57EFF19"
+    }
+  ],
+  "mssql.connections": [
+    {
+      "server": "localhost,1433",
+      "port": 1433,
+      "database": "MyAppDb",
+      "user": "sa",
+      "password": "",
+      "authenticationType": "SqlLogin",
+      "encrypt": "true",
+      "trustServerCertificate": true,
+      "connectTimeout": 30,
+      "commandTimeout": 30,
+      "connectRetryCount": 1,
+      "connectRetryInterval": 10,
+      "applicationName": "vscode-mssql",
+      "savePassword": true,
+      "profileName": "DockerDB",
+      "groupId": "52392717-6C3C-409C-A50E-F8BAB57EFF19",
+      "id": "598F0E51-7C65-49DB-8545-E5CA03EFB0F6",
+      "containerName": "mssql2022"
+    },
+    {
+      "server": "localhost,1433",
+      "port": 1433,
+      "database": "FinShark",
+      "user": "sa",
+      "password": "",
+      "authenticationType": "SqlLogin",
+      "encrypt": "true",
+      "trustServerCertificate": true,
+      "connectTimeout": 30,
+      "commandTimeout": 30,
+      "connectRetryCount": 1,
+      "connectRetryInterval": 10,
+      "applicationName": "vscode-mssql",
+      "profileName": "DockerDB1",
+      "savePassword": true,
+      "groupId": "52392717-6C3C-409C-A50E-F8BAB57EFF19",
+      "id": "488E6661-67FD-4D55-A597-B3798F64866B",
+      "containerName": "mssql2022"
+    },
+    {
+      "server": "localhost,1433",
+      "port": 1433,
+      "database": "",
+      "user": "sa",
+      "password": "",
+      "authenticationType": "SqlLogin",
+      "encrypt": "true",
+      "trustServerCertificate": true,
+      "connectTimeout": 30,
+      "commandTimeout": 30,
+      "connectRetryCount": 1,
+      "connectRetryInterval": 10,
+      "applicationName": "vscode-mssql",
+      "savePassword": true,
+      "groupId": "52392717-6C3C-409C-A50E-F8BAB57EFF19",
+      "id": "14EB2A35-32CA-4A3D-95D0-75FAE837F425",
+      "containerName": "charming_wright"
+    }
+  ],
+  "mssql.openQueryResultsInTabByDefaultDoNotShowPrompt": true,
+  "workbench.list.smoothScrolling": true,
+  "terminal.integrated.smoothScrolling": true,
+  "editor.cursorWidth": 3,
+  "breadcrumbs.enabled": false,
+  "[python]": {
+    "editor.defaultFormatter": "ms-python.black-formatter"
+  },
+  "typescript.updateImportsOnFileMove.enabled": "always",
+  "dart.flutterSdkPath": "/Users/eric/flutter",
+  "chat.agent.maxRequests": 50,
+  "github.copilot.chat.customOAIModels": {},
+  "scm.repositories.selectionMode": "single",
+  "diffEditor.hideUnchangedRegions.enabled": true,
+  "settingsSync.keybindingsPerPlatform": false,
+  "workbench.colorTheme": "Catppuccin Macchiato"
+}

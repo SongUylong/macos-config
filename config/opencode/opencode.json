@@ -1,0 +1,19 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "provider": {
+    "openai": {
+      "options": {
+        "baseURL": "http://localhost:20128/v1",
+        "apiKey": "9router"
+      },
+      "models": {
+        "ag/gemini-3.6-flash-high": {
+          "name": "Gemini 3.6 Flash High"
+        },
+        "ag/claude-sonnet-4-6": {
+          "name": "Claude Sonnet 4.6"
+        }
+      }
+    }
+  }
+}

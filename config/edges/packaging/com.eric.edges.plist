@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>KeepAlive</key>
+	<dict>
+		<key>SuccessfulExit</key>
+		<false/>
+	</dict>
+	<key>Label</key>
+	<string>com.eric.edges</string>
+	<key>ProcessType</key>
+	<string>Interactive</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>/Users/eric/Applications/Edges.app/Contents/MacOS/Edges</string>
+		<string>width=3</string>
+		<string>radius=16</string>
+		<string>active_color=0xffffc857</string>
+		<string>inactive_color=0xff3a2d6e</string>
+		<string>inactive=off</string>
+		<string>ignore=Telegram</string>
+	</array>
+	<key>RunAtLoad</key>
+	<true/>
+	<key>StandardErrorPath</key>
+	<string>/tmp/edges.log</string>
+</dict>
+</plist>

@@ -1,0 +1,23 @@
+# ── macOS system ──────────────────────────────────────────────────────────────
+.DS_Store
+*.log
+/config/menubar/menu-bar-hover-guard
+
+# ── Secrets ───────────────────────────────────────────────────────────────────
+.webui_secret_key
+*.key
+*.pem
+*.env
+.env*
+
+# ── Editor ────────────────────────────────────────────────────────────────────
+.idea/
+*.swp
+*.swo
+editors/settings.local.json
+# Generated from settings.shared.json + overrides (rebuilt by install.sh / sync-editors)
+editors/dist/*
+!editors/dist/.gitkeep
+
+# ── Node (codeUtility only) ───────────────────────────────────────────────────
+node_modules/
