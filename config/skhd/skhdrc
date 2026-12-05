@@ -11,7 +11,9 @@ alt - m : open -a /Applications/Musike.app
 alt + shift - f : open -a Finder
 
 # Window lifecycle and services
-alt - q : yabai -m window --close
+# Opt+Q quits the focused app (terminals and Finder: closes the window). Opt+Shift+Q only closes the window.
+alt - q : ~/.config/skhd/quit-app.sh
+alt + shift - q : yabai -m window --close
 alt + shift - t : sketchybar --reload
 alt + shift - b : /Users/eric/.config/yabai/toggle_bar.sh
 alt + shift - 0x29 : yabai --restart-service && skhd --restart-service
