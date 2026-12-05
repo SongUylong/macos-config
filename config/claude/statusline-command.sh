@@ -57,8 +57,8 @@ limit() {
   if [ -n "$reset" ]; then
     remain=$(( reset - NOW )); [ "$remain" -lt 0 ] && remain=0
     elapsed=$(( (win - remain) * 100 / win ))
-    if [ "$p" -ge 20 ] && [ "$p" -gt $(( elapsed + 15 )) ]; then pace=" ${RED}▲fast${R}"; fi
-    out="$out ${DIM}resets in${R} ${CYAN}$(left "$reset")${R}$pace"
+    if [ "$p" -ge 20 ] && [ "$p" -gt $(( elapsed + 15 )) ]; then pace=" ${RED} fast${R}"; fi
+    out="$out ${DIM}${R} ${CYAN}$(left "$reset")${R}$pace"
   fi
   printf '%s' "$out"
 }
@@ -77,21 +77,21 @@ mail=$(jq -r '.oauthAccount.emailAddress // empty' "${CLAUDE_CONFIG_DIR:-$HOME}/
 who=""
 case "$mail" in
   "") ;;
-  *@gmail.com|*@googlemail.com|*@outlook.com|*@hotmail.com|*@icloud.com|*@me.com|*@yahoo.com|*@proton.me) who="${GREEN}personal${R}" ;;
-  *) who="${CYAN}company${R}" ;;
+  *@gmail.com|*@googlemail.com|*@outlook.com|*@hotmail.com|*@icloud.com|*@me.com|*@yahoo.com|*@proton.me) who="${GREEN} personal${R}" ;;
+  *) who="${CYAN} company${R}" ;;
 esac
 cost=$(j '.cost.total_cost_usd'); dur=$(j '.cost.total_duration_ms')
 add=$(j '.cost.total_lines_added'); del=$(j '.cost.total_lines_removed')
 
 # line 1: where you are and what is running
-l1="${GOLD}◆${R} ${B}${TXT}${dir}${R}"
-if [ -n "$branch" ]; then l1="$l1 ${PINK} ${branch}${R}${dirty}"; fi
-if [ -n "$model" ]; then l1="$l1${SEP}${B}${GOLD}${model}${R}"; fi
+l1="${GOLD} ${R} ${B}${TXT}${dir}${R}"
+if [ -n "$branch" ]; then l1="$l1 ${PINK} ${branch}${R}${dirty}"; fi
+if [ -n "$model" ]; then l1="$l1${SEP}${GOLD}󰚩 ${B}${model}${R}"; fi
 if [ -n "$who" ]; then l1="$l1${SEP}$who"; fi
 sess=""
 if [ -n "$dur" ]; then
   d=${dur%.*}
-  sess="${DIM}session${R} ${TXT}$(( d / 3600000 ))h$(printf '%02d' $(( d % 3600000 / 60000 )))m${R}"
+  sess="${LAV}${R} ${TXT}$(( d / 3600000 ))h$(printf '%02d' $(( d % 3600000 / 60000 )))m${R}"
 fi
 if [ "${add:-0}" != 0 ] || [ "${del:-0}" != 0 ]; then
   sess="${sess:+$sess }${GREEN}+${add:-0}${R} ${RED}-${del:-0}${R}"
@@ -101,8 +101,8 @@ if [ -n "$sess" ]; then l1="$l1${SEP}$sess"; fi
 
 # line 2: the three meters that decide how long you can keep going
 l2=""
-if [ -n "$used" ]; then l2="${LAV}ctx${R} $(meter "$used" 10) ${B}${TXT}$(printf '%.0f%%' "$used")${R}"; fi
-if [ -n "$five" ]; then l2="${l2:+$l2${SEP}}$(limit 5h "$five" "$five_reset" 18000)"; fi
-if [ -n "$week" ]; then l2="${l2:+$l2${SEP}}$(limit week "$week" "$week_reset" 604800)"; fi
+if [ -n "$used" ]; then l2="${LAV} ctx${R} $(meter "$used" 10) ${B}${TXT}$(printf '%.0f%%' "$used")${R}"; fi
+if [ -n "$five" ]; then l2="${l2:+$l2${SEP}}$(limit " 5h" "$five" "$five_reset" 18000)"; fi
+if [ -n "$week" ]; then l2="${l2:+$l2${SEP}}$(limit " week" "$week" "$week_reset" 604800)"; fi
 printf '%s\n' "$l1"
 if [ -n "$l2" ]; then printf '%s\n' "$l2"; fi
