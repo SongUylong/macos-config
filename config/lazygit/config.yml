@@ -1,0 +1,21 @@
+gui:
+  nerdFontsVersion: "3"
+  border: single
+  showBottomLine: false
+  theme:
+    activeBorderColor: ["#ffc857", bold]
+    inactiveBorderColor: ["#6b4fd8"]
+    searchingActiveBorderColor: ["#5ee6ff", bold]
+    optionsTextColor: ["#b9a6ff"]
+    selectedLineBgColor: ["#2d2257"]
+    inactiveViewSelectedLineBgColor: ["#21183f"]
+    cherryPickedCommitFgColor: ["#0d0821"]
+    cherryPickedCommitBgColor: ["#5ee6ff"]
+    markedBaseCommitFgColor: ["#0d0821"]
+    markedBaseCommitBgColor: ["#ffc857"]
+    unstagedChangesColor: ["#ff5d73"]
+    defaultFgColor: ["#f4efff"]
+git:
+  paging:
+    colorArg: always
+    pager: delta --paging=never

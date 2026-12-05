@@ -204,3 +204,6 @@ function y() {
   fi
   rm -f -- "$tmp"
 }
+
+# ── Lumen colours for fzf, eza, bat, delta, highlighting; atuin on Ctrl+R ──────
+[[ -f "${XDG_CONFIG_HOME:-$HOME/.config}/zsh/lumen.zsh" ]] && source "${XDG_CONFIG_HOME:-$HOME/.config}/zsh/lumen.zsh"

@@ -1,0 +1,1 @@
+{ "name": "lumen-thumbs", "version": "0.1.0", "description": "Shows a small preview of each image you paste, above the prompt.", "types": "./types/index.d.ts" }

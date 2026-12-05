@@ -1,0 +1,8 @@
+# Lumen: local history search on Ctrl+R. Nothing is synced anywhere.
+auto_sync = false
+update_check = false
+style = "compact"
+inline_height = 22
+show_preview = true
+enter_accept = true
+filter_mode_shell_up_key_binding = "session"

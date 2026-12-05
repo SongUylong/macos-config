@@ -86,7 +86,16 @@ add=$(j '.cost.total_lines_added'); del=$(j '.cost.total_lines_removed')
 # line 1: where you are and what is running
 l1="${GOLD} ${R} ${B}${TXT}${dir}${R}"
 if [ -n "$branch" ]; then l1="$l1 ${PINK} ${branch}${R}${dirty}"; fi
-if [ -n "$model" ]; then l1="$l1${SEP}${GOLD}󰚩 ${B}${model}${R}"; fi
+if [ -n "$model" ]; then
+  l1="$l1${SEP}${GOLD}󰚩 ${B}${model}${R}"
+  # thinking effort (low / medium / high / max), and a bolt when fast mode is on
+  effort=$(j '.effort.level')
+  if [ -n "$effort" ]; then
+    case "$effort" in low) ec=$DIM ;; medium) ec=$LAV ;; high) ec=$GOLD ;; *) ec=$PINK ;; esac
+    l1="$l1 ${ec}󰧑 ${effort}${R}"
+  fi
+  if [ "$(j '.fast_mode')" = "true" ]; then l1="$l1 ${CYAN}󱐋 fast${R}"; fi
+fi
 if [ -n "$who" ]; then l1="$l1${SEP}$who"; fi
 sess=""
 if [ -n "$dur" ]; then

@@ -1,0 +1,1 @@
+{ "name": "lumen-panel", "version": "0.1.0", "description": "A side panel with your Claude usage limits and the current git changes.", "types": "./types/index.d.ts" }

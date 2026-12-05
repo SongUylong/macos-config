@@ -1,7 +1,23 @@
 {
   "name": "lumen-mods",
-  "owner": { "name": "Lumen" },
+  "owner": {
+    "name": "Lumen"
+  },
   "plugins": [
-    { "name": "lumen-pixel", "source": "./lumen-pixel", "description": "Lumen Pixel look for the Claude app: purple ink, gold and lavender, with a pixel night sky." }
+    {
+      "name": "lumen-pixel",
+      "source": "./lumen-pixel",
+      "description": "Lumen Pixel look for the Claude app: purple ink, gold and lavender, with a pixel night sky."
+    },
+    {
+      "name": "lumen-panel",
+      "source": "./lumen-panel",
+      "description": "A side panel with your Claude usage limits and the current git changes."
+    },
+    {
+      "name": "lumen-thumbs",
+      "source": "./lumen-thumbs",
+      "description": "Shows a small preview of each image you paste, above the prompt."
+    }
   ]
 }

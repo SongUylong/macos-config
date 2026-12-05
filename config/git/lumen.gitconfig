@@ -1,0 +1,25 @@
+# Lumen: readable diffs with delta (included from ~/.gitconfig)
+[core]
+	pager = delta
+[interactive]
+	diffFilter = delta --color-only
+[merge]
+	conflictStyle = zdiff3
+[delta]
+	navigate = true
+	line-numbers = true
+	syntax-theme = ansi
+	file-style = "#ffc857" bold
+	file-decoration-style = "#6b4fd8" ul
+	hunk-header-style = "#b9a6ff" italic
+	hunk-header-decoration-style = "#3a2d6e" box
+	line-numbers-left-style = "#4a3d80"
+	line-numbers-right-style = "#4a3d80"
+	line-numbers-minus-style = "#ff5d73"
+	line-numbers-plus-style = "#7cf29a"
+	line-numbers-zero-style = "#6b5aa8"
+	minus-style = syntax "#3a1530"
+	minus-emph-style = syntax "#7a2445"
+	plus-style = syntax "#12332f"
+	plus-emph-style = syntax "#1f5c47"
+	whitespace-error-style = reverse "#ff7ac6"

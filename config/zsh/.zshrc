@@ -2,6 +2,13 @@
 # Kiro CLI pre block. Keep at the top of this file.
 [[ -f "${HOME}/Library/Application Support/kiro-cli/shell/zshrc.pre.zsh" ]] && builtin source "${HOME}/Library/Application Support/kiro-cli/shell/zshrc.pre.zsh"
 
+# Lumen greeting in a new kitty tab (must print before the instant prompt below).
+# Turn it off with:  touch ~/.config/zsh/no-greeting
+if [[ -o interactive && "$TERM" == xterm-kitty && -z "$NVIM$TMUX$VSCODE_INJECTION" && $COLUMNS -ge 64 \
+      && ! -e ~/.config/zsh/no-greeting ]] && (( $+commands[fastfetch] )); then
+  fastfetch -c ~/.config/fastfetch/greeting.jsonc 2>/dev/null
+fi
+
 if [[ -r "${XDG_CACHE_HOME:-$HOME/.cache}/p10k-instant-prompt-${(%):-%n}.zsh" ]]; then
   source "${XDG_CACHE_HOME:-$HOME/.cache}/p10k-instant-prompt-${(%):-%n}.zsh"
 fi
