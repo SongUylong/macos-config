@@ -45,7 +45,7 @@ return {
       local map = vim.keymap.set
 
       for i = 1, 9 do
-        map("n", "<C-" .. i .. ">", "<cmd>BufferLineGoToBuffer " .. i .. "<cr>", { desc = "Go to Buffer " .. i })
+        map("n", "<C-" .. i .. ">", function() require("config.tabline").go(i) end, { desc = "Go to Buffer " .. i })
       end
 
       -- Close current Buffer using Ctrl + x

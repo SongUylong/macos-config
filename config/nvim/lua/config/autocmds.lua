@@ -68,5 +68,6 @@ vim.api.nvim_create_autocmd("ColorScheme", {
 
 -- Clickable toolbar above code windows (Panel, Claude, Codex, Accept, Discard, ...)
 require("config.toolbar").setup()
+require("config.tabline").setup()
 require("config.agent_live").setup()
 require("config.agent_threads").setup()
