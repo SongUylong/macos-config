@@ -399,7 +399,7 @@ struct ToastView: View {
         .offset(x: shown ? 0 : ToastController.toastWidth + 32)   // slide in from the right
         .opacity(shown ? 1 : 0)
         .onAppear {
-            withAnimation(.spring(duration: 0.26, bounce: 0.2)) { shown = true }
+            withAnimation(.easeOut(duration: 0.12)) { shown = true }
             controller.appeared(item)
         }
     }
