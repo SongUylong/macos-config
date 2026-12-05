@@ -3,7 +3,7 @@
 -- Add any additional options here
 --
 -- Performance & Latency optimizations
-vim.g.snacks_animate = false
+vim.g.snacks_animate = true -- smooth scrolling, animated indent guides and window resizes
 vim.opt.expandtab = true
 vim.opt.swapfile = false
 vim.opt.ttimeoutlen = 0
