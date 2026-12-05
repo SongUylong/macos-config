@@ -50,3 +50,19 @@ alias lg='lazygit'
 
 # atuin: Ctrl+R opens the full history search (local only; Up arrow stays as it was)
 command -v atuin >/dev/null && eval "$(atuin init zsh --disable-up-arrow)"
+
+# ── Servers ───────────────────────────────────────────────────────────────────
+# Servers do not know kitty's terminal type ("xterm-kitty"), which breaks Backspace, vim,
+# nano, htop, clear and sudo editors there. Inside kitty, plain `ssh` (and scp-style tools
+# that call it) now announce the universal "xterm-256color" instead, so every editor works
+# on any server with nothing installed.
+#   ssh host        works everywhere (use this)
+#   kssh host       kitty's own SSH: copies kitty's terminal definition and shell
+#                   integration to the server for the extras (undercurl, images, edit-in-kitty)
+if [[ "$TERM" == xterm-kitty ]]; then
+  ssh()  { TERM=xterm-256color command ssh "$@"; }
+  mosh() { TERM=xterm-256color command mosh "$@"; }
+  alias kssh='kitten ssh'
+  # edit a file that lives on a server in your local Neovim:  redit host:/etc/nginx/nginx.conf
+  redit() { nvim "scp://${1%%:*}/${1#*:}"; }
+fi
