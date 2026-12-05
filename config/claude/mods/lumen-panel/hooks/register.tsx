@@ -4,7 +4,7 @@ import type { EngineInterface, Register } from 'claude-code'
 import type { Limit, Snapshot } from '../types'
 
 // Lumen side panel: usage limits (the numbers the status line saves) and git changes.
-// It refreshes when you send a prompt and after each tool call, never on a timer.
+// Opened with /lumen. It refreshes when you send a prompt and after each tool call, never on a timer.
 const PANE = 'lumen'
 const EMPTY: Snapshot = { five: null, week: null, branch: '', changes: [], at: 0 }
 const snap = atom({ plugin: 'lumen-panel', key: 'snap' } as const, EMPTY, { shape: 'snap-1' })
@@ -64,8 +64,7 @@ async function refresh($: EngineInterface): Promise<void> {
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     await $.command.register({ name: 'lumen', description: 'Open the Lumen panel: usage limits and git changes' })
-    void $.ui.open({ id: PANE, title: 'Lumen' })
-    void refresh($)
+    // The panel opens only when asked for with /lumen (it used to open in every session).
 
     return next(e)
   })
